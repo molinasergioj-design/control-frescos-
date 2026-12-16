@@ -1,0 +1,20 @@
+{
+  "appId": "com.controlfrescos.pro",
+  "appName": "Control Frescos PRO",
+  "webDir": "www",
+  "bundledWebRuntime": false,
+  "server": {
+    "androidScheme": "https",
+    "allowNavigation": [
+      "wa.me",
+      "api.whatsapp.com",
+      "api.callmebot.com",
+      "script.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": true
+  }
+}
