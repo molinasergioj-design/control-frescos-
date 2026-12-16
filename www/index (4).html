@@ -1,0 +1,2016 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0D10" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>Stock & OCR — Vencimientos, Conciliación y Alertas</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
+          colors: {
+            neon: '#34D399', neonHover: '#10B981', amberAlert: '#F59E0B',
+            coralCritical: '#FF4D4D', bgMain: '#090C10', bgCard: '#11161E', bgElevated: '#19212C',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { text-decoration: none !important; }
+    body { background-color: #0B0D10; color: #F3F4F6; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0B0D10; }
+    ::-webkit-scrollbar-thumb { background: #28303D; border-radius: 9999px; }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); cursor: pointer; }
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(1050px 520px at 10% -8%, rgba(52,211,153,.09), transparent 60%),
+        radial-gradient(880px 460px at 96% 0%, rgba(245,158,11,.06), transparent 55%),
+        #090C10 !important;
+      background-attachment: fixed !important;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+    body > header {
+      background: rgba(9,12,16,.84) !important;
+      backdrop-filter: blur(16px) saturate(145%);
+      -webkit-backdrop-filter: blur(16px) saturate(145%);
+      border-bottom: 1px solid rgba(52,211,153,.14) !important;
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+    body > header h1 span.text-neon { text-shadow: 0 0 18px rgba(52,211,153,.35); }
+    body main .bg-bgCard {
+      background: linear-gradient(180deg, rgba(25,33,44,.58), rgba(17,22,30,.96)) !important;
+      border-color: rgba(148,163,184,.13) !important;
+      box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 16px 32px -22px rgba(0,0,0,.85);
+    }
+    #kpi-total, #kpi-upcoming, #kpi-expired, #kpi-diffs { font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+    .nav-btn { border: 1px solid rgba(255,255,255,.06); transition: all .2s ease; }
+    .nav-btn.bg-neon { box-shadow: 0 8px 20px -8px rgba(52,211,153,.55); border-color: transparent; }
+    body button { transition: transform .15s ease, box-shadow .2s ease, background-color .2s ease, filter .2s ease; }
+    body button.bg-neon:hover { box-shadow: 0 10px 24px -10px rgba(52,211,153,.55); transform: translateY(-1px); }
+    body button:active { transform: scale(.97); }
+    body input, body textarea, body select { transition: border-color .2s ease, box-shadow .2s ease; }
+    body input:focus, body textarea:focus, body select:focus { box-shadow: 0 0 0 3px rgba(52,211,153,.16); }
+    body table tbody tr { transition: background-color .15s ease; }
+    body table tbody tr:hover { background: rgba(52,211,153,.045) !important; }
+    body table thead tr { background: rgba(25,33,44,.95) !important; letter-spacing: .06em; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @keyframes popIn  { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+    main > section:not(.hidden) { animation: fadeUp .32s ease both; }
+    #confirm-modal > div { animation: popIn .18s ease-out both; }
+    #toast-container > * { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); box-shadow: 0 14px 30px -12px rgba(0,0,0,.8); }
+    @media (max-width: 640px) {
+      main { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+      body table th, body table td { padding-top: .6rem; padding-bottom: .6rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+    .fab-btn { min-height: 56px; }
+    #quick-actions {
+      position: fixed; bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); left: 1rem; right: 1rem;
+      display: flex; gap: .5rem; z-index: 35; pointer-events: none;
+    }
+    #quick-actions > * { pointer-events: auto; }
+    @media (min-width: 768px) { #quick-actions { display: none; } }
+    .row-review { background: rgba(245,158,11,.10) !important; }
+    .row-ok     { background: transparent; }
+    .chip { display:inline-flex; align-items:center; gap:.3rem; padding:.2rem .55rem; border-radius:.55rem; font-size:.68rem; font-weight:800; }
+    .chip-red   { background: rgba(255,77,77,.18); color:#FF4D4D; border:1px solid rgba(255,77,77,.4); }
+    .chip-amber { background: rgba(245,158,11,.18); color:#F59E0B; border:1px solid rgba(245,158,11,.4); }
+    .chip-green { background: rgba(52,211,153,.14); color:#34D399; border:1px solid rgba(52,211,153,.32); }
+    .chip-gray  { background: rgba(148,163,184,.14); color:#CBD5E1; border:1px solid rgba(148,163,184,.3); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-neon selection:text-black">
+
+  <header class="sticky top-0 z-40 bg-bgMain/95 backdrop-blur-md border-b border-gray-800/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-neon/15 border border-neon/40 flex items-center justify-center text-neon shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 7V5a2 2 0 012-2h2m10 0h2a2 2 0 012 2v2m0 10v2a2 2 0 01-2 2h-2M7 21H5a2 2 0 01-2-2v-2M7 12h10M9 8h6M9 16h6" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight">
+            CONTROL FRESCOS <span class="text-neon">PRO</span>
+          </h1>
+          <p class="text-xs text-gray-400">Stock · Vencimientos · OCR · Alertas</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="quickOpenCamera()" class="px-3.5 py-2 rounded-xl bg-neon hover:bg-neonHover text-black font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-neon/10 transition active:scale-95">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>Escanear</span>
+        </button>
+
+        <button onclick="openWhatsAppAlerts()" class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-gray-100 font-semibold text-xs sm:text-sm border border-gray-700 flex items-center gap-1.5 transition active:scale-95" title="Enviar alertas por WhatsApp">
+          <svg class="w-4 h-4 text-neon" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M20.52 3.48A11.86 11.86 0 0012.05 0C5.5 0 .18 5.32.18 11.87c0 2.09.55 4.13 1.6 5.93L0 24l6.37-1.67a11.86 11.86 0 005.68 1.45h.01c6.55 0 11.87-5.32 11.87-11.87 0-3.17-1.24-6.15-3.41-8.43zM12.06 21.8h-.01a9.86 9.86 0 01-5.03-1.38l-.36-.21-3.78.99 1.01-3.69-.24-.38a9.86 9.86 0 01-1.51-5.26c0-5.45 4.44-9.88 9.9-9.88a9.82 9.82 0 016.99 2.9 9.82 9.82 0 012.9 6.99c0 5.45-4.44 9.88-9.87 9.88zm5.42-7.4c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.25-.46-2.38-1.47-.88-.79-1.47-1.76-1.64-2.06-.17-.3-.02-.46.13-.61.14-.14.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.07-.15-.67-1.61-.92-2.2-.24-.58-.49-.5-.67-.51l-.57-.01c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.69.63.71.23 1.36.19 1.87.12.57-.09 1.76-.72 2.01-1.41.25-.7.25-1.29.17-1.41-.07-.12-.27-.2-.57-.35z"/>
+          </svg>
+          <span class="hidden sm:inline">WhatsApp</span>
+        </button>
+
+        <button onclick="switchTab('alerts')" class="relative px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-gray-100 font-semibold text-xs sm:text-sm border border-gray-700 flex items-center gap-1.5 transition active:scale-95" title="Centro de Notificaciones">
+          <svg class="w-4 h-4 text-amberAlert" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span class="hidden sm:inline">Alertas</span>
+          <span id="header-alert-badge" class="px-1.5 py-0.2 rounded-full bg-coralCritical text-white text-[11px] font-extrabold">0</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex gap-1.5 overflow-x-auto pb-2.5 pt-1">
+      <button id="nav-dashboard" onclick="switchTab('dashboard')" class="nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-neon text-black">
+        <span>1. Dashboard &amp; Stock</span>
+      </button>
+      <button id="nav-scanner" onclick="switchTab('scanner')" class="nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-bgCard text-gray-300 hover:bg-bgElevated">
+        <span>2. Carga &amp; Escáner OCR</span>
+        <span id="badge-ocr-queue" class="hidden px-2 py-0.5 text-xs rounded-full bg-neon text-black font-extrabold">0</span>
+      </button>
+      <button id="nav-master" onclick="switchTab('master')" class="nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-bgCard text-gray-300 hover:bg-bgElevated">
+        <span>3. Maestro &amp; Conciliación</span>
+      </button>
+      <button id="nav-alerts" onclick="switchTab('alerts')" class="nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-bgCard text-gray-300 hover:bg-bgElevated">
+        <span>4. Notificaciones &amp; Apps Externas</span>
+      </button>
+    </nav>
+  </header>
+
+  <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-bgCard border border-gray-700 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-extrabold text-white">Confirmar acción</h3>
+      <p id="confirm-message" class="text-sm text-gray-300 leading-relaxed"></p>
+      <div class="flex justify-end gap-2.5 pt-2">
+        <button id="confirm-cancel-btn" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-gray-200 text-sm font-semibold transition">Cancelar</button>
+        <button id="confirm-ok-btn" class="px-4 py-2.5 rounded-xl bg-coralCritical hover:bg-red-600 text-white text-sm font-bold transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 space-y-6">
+
+    <!-- ============ PESTAÑA 1: DASHBOARD ============ -->
+    <section id="tab-dashboard" class="space-y-5">
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div class="bg-bgCard border border-gray-800 rounded-2xl p-4">
+          <p class="text-xs text-gray-400 font-semibold">Total Lotes / Productos</p>
+          <p id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-white mt-1">0</p>
+          <p id="kpi-units" class="text-xs text-gray-400 mt-1">0 unid/kg registrados</p>
+        </div>
+        <div class="bg-bgCard border border-amberAlert/40 rounded-2xl p-4">
+          <p class="text-xs text-amberAlert font-semibold">Próximos a Vencer (&le; aviso)</p>
+          <p id="kpi-upcoming" class="text-2xl sm:text-3xl font-extrabold text-amberAlert mt-1">0</p>
+          <p class="text-xs text-amber-200/70 mt-1">En ventana de alerta previa</p>
+        </div>
+        <div class="bg-bgCard border border-coralCritical/40 rounded-2xl p-4">
+          <p class="text-xs text-coralCritical font-semibold">Vencidos (Hoy o Pasados)</p>
+          <p id="kpi-expired" class="text-2xl sm:text-3xl font-extrabold text-coralCritical mt-1">0</p>
+          <p class="text-xs text-red-200/70 mt-1">Retirar o dar de baja</p>
+        </div>
+        <div class="bg-bgCard border border-neon/30 rounded-2xl p-4">
+          <p class="text-xs text-neon font-semibold">Diferencias Conciliación</p>
+          <p id="kpi-diffs" class="text-2xl sm:text-3xl font-extrabold text-neon mt-1">0</p>
+          <p class="text-xs text-gray-400 mt-1">Códigos con desvíos vs Maestro</p>
+        </div>
+      </div>
+
+      <div id="active-alerts-banner" class="bg-bgCard border border-amberAlert/30 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-coralCritical animate-pulse"></span>
+            <h2 class="text-base sm:text-lg font-extrabold text-white">Alertas Activas de Vencimiento</h2>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button onclick="openWhatsAppAlerts()" class="px-3 py-1.5 rounded-xl bg-neon hover:bg-neonHover text-black text-xs font-extrabold border border-neon transition">
+              Enviar por WhatsApp
+            </button>
+            <button onclick="copyAlertsSummary()" class="px-3 py-1.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-neon border border-neon/30 transition">
+              Copiar resumen
+            </button>
+            <button onclick="downloadICS()" class="px-3 py-1.5 rounded-xl bg-amberAlert/20 hover:bg-amberAlert/30 text-xs font-bold text-amberAlert border border-amberAlert/40 transition">
+              Alarma .ics
+            </button>
+          </div>
+        </div>
+        <div id="active-alerts-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+      </div>
+
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-5 space-y-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="setStockFilter('ALL')" id="filter-ALL" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-neon text-black transition">Todos</button>
+            <button onclick="setStockFilter('EXPIRED')" id="filter-EXPIRED" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-coralCritical hover:bg-gray-700 transition">Vencidos / Hoy</button>
+            <button onclick="setStockFilter('UPCOMING')" id="filter-UPCOMING" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-amberAlert hover:bg-gray-700 transition">Próximos a vencer</button>
+            <button onclick="setStockFilter('OK')" id="filter-OK" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-gray-300 hover:bg-gray-700 transition">OK Vigentes</button>
+          </div>
+          <div class="relative w-full md:w-72">
+            <input id="stock-search" type="text" oninput="renderDashboard()" placeholder="Buscar código PLU o descripción..." class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3.5 py-2 text-sm text-white placeholder-gray-500 outline-none" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-gray-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-bgElevated text-gray-400 text-xs uppercase tracking-wider border-b border-gray-800">
+                <th class="py-3 px-3.5">Estado</th>
+                <th class="py-3 px-3.5">Cód. Interno</th>
+                <th class="py-3 px-3.5">Descripción</th>
+                <th class="py-3 px-3.5 text-right">Cantidad</th>
+                <th class="py-3 px-3.5">Vencimiento</th>
+                <th class="py-3 px-3.5 text-center">Aviso</th>
+                <th class="py-3 px-3.5 text-right">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="stock-table-body" class="divide-y divide-gray-800/80 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PESTAÑA 2: ESCÁNER OCR ============ -->
+    <section id="tab-scanner" class="hidden space-y-5">
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-6 space-y-5">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-neon/15 text-neon border border-neon/30 mb-2">
+              OCR por Columnas · Detecta Encabezados · Local
+            </span>
+            <h2 class="text-xl font-extrabold text-white">Escáner OCR de Remitos y Planillas</h2>
+            <p class="text-sm text-gray-400 mt-1">
+              La app busca la fila de <strong class="text-gray-200">encabezados (Código, Cantidad, Piezas, Detalle, Vencimiento, Lote)</strong> y lee <strong class="text-gray-200">solo las columnas de datos</strong>. Si no los encuentra, usa posiciones por defecto y podés ajustar con <strong class="text-amberAlert">"Ajustar columnas"</strong>.
+            </p>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3 shrink-0">
+            <input id="ocr-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="processOCRImage(event)" />
+            <input id="ocr-file-input" type="file" accept="image/*" class="hidden" onchange="processOCRImage(event)" />
+
+            <button onclick="document.getElementById('ocr-camera-input').click()" class="fab-btn px-5 py-3.5 rounded-2xl bg-neon hover:bg-neonHover text-black font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-neon/15 transition active:scale-95">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>Abrir Cámara</span>
+            </button>
+
+            <button onclick="document.getElementById('ocr-file-input').click()" class="fab-btn px-4 py-3.5 rounded-2xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-sm border border-gray-700 flex items-center justify-center gap-2 transition active:scale-95">
+              <svg class="w-5 h-5 text-neon" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+              <span>Galería</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="ocr-progress-box" class="hidden bg-bgMain border border-neon/30 rounded-2xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between text-xs sm:text-sm">
+            <span id="ocr-status-text" class="font-bold text-neon">Preprocesando imagen...</span>
+            <span id="ocr-percent-text" class="font-extrabold text-white">0%</span>
+          </div>
+          <div class="w-full h-2.5 bg-gray-800 rounded-full overflow-hidden">
+            <div id="ocr-progress-bar" class="h-full bg-neon transition-all duration-200" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div id="ocr-preview-area" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
+          <div class="bg-bgMain border border-gray-800 rounded-xl p-3 flex flex-col items-center justify-center">
+            <p class="text-xs text-gray-400 mb-2 self-start font-semibold">Imagen binarizada (umbral adaptativo):</p>
+            <canvas id="ocr-canvas" class="max-h-56 w-auto rounded-lg border border-gray-700"></canvas>
+          </div>
+          <div class="lg:col-span-2 bg-bgMain border border-gray-800 rounded-xl p-3 flex flex-col">
+            <div class="flex items-center justify-between mb-2">
+              <p class="text-xs text-gray-400 font-semibold">Texto crudo por columna (editable para re-parsear):</p>
+              <button onclick="reparseFromTextarea()" class="px-3 py-1 rounded-lg bg-bgElevated hover:bg-gray-700 text-neon text-xs font-bold border border-neon/30">
+                Re-procesar columnas
+              </button>
+            </div>
+            <textarea id="ocr-raw-text" rows="8" class="w-full flex-1 bg-bgCard border border-gray-700 rounded-xl p-2.5 text-xs font-mono text-gray-200 outline-none focus:border-neon"></textarea>
+          </div>
+        </div>
+
+        <div id="ocr-review-section" class="hidden space-y-3 pt-2 border-t border-gray-800">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+                <span>Renglones Extraídos — Revisión Rápida</span>
+                <span id="ocr-extracted-count" class="px-2 py-0.5 rounded-full text-xs bg-neon text-black font-extrabold">0</span>
+              </h3>
+              <p class="text-xs text-gray-400">Filas <strong class="text-amberAlert">en ámbar</strong> requieren revisión. Al escribir un código existente se autocompleta la descripción del Maestro. Todo es editable.</p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button onclick="addEmptyOcrRow()" class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-gray-200 border border-gray-700">+ Fila</button>
+              <button onclick="openColumnAdjuster()" class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-amberAlert border border-amberAlert/40">Ajustar columnas</button>
+              <button onclick="clearOcrQueue()" class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-coralCritical border border-gray-700">Descartar</button>
+              <button onclick="confirmOcrToStock()" class="px-4 py-2 rounded-xl bg-neon hover:bg-neonHover text-black text-xs sm:text-sm font-extrabold shadow-lg shadow-neon/10">Confirmar e Ingresar</button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border border-gray-800">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-bgElevated text-gray-400 text-xs uppercase border-b border-gray-800">
+                  <th class="py-2.5 px-3">Estado</th>
+                  <th class="py-2.5 px-3">Código</th>
+                  <th class="py-2.5 px-3">Cantidad</th>
+                  <th class="py-2.5 px-3">Piezas</th>
+                  <th class="py-2.5 px-3">Descripción</th>
+                  <th class="py-2.5 px-3">Vencimiento</th>
+                  <th class="py-2.5 px-3">Lote</th>
+                  <th class="py-2.5 px-3 text-right">Quitar</th>
+                </tr>
+              </thead>
+              <tbody id="ocr-review-tbody" class="divide-y divide-gray-800 text-sm"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-6 space-y-4">
+        <div>
+          <h3 class="text-lg font-extrabold text-white">Carga Manual Rápida</h3>
+          <p class="text-xs text-gray-400">Si escribís un código interno existente en el Maestro, se autocompleta la descripción oficial.</p>
+        </div>
+
+        <form onsubmit="handleManualAdd(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label class="block text-xs font-semibold text-gray-400 mb-1">Código Interno (PLU) *</label>
+            <input id="man-code" type="text" required oninput="autofillManualFromMaster()" placeholder="Ej: 1045" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold text-gray-400 mb-1">Descripción del Producto *</label>
+            <input id="man-desc" type="text" required placeholder="Ej: Queso Cremoso Horma x Kg" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-400 mb-1">Cantidad *</label>
+            <input id="man-qty" type="number" step="0.01" min="0.01" required placeholder="Ej: 12.5" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-400 mb-1">Fecha Vencimiento *</label>
+            <input id="man-expiry" type="date" required class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2.5 text-sm text-white outline-none" />
+          </div>
+          <div class="flex gap-2">
+            <div class="w-24 shrink-0">
+              <label class="block text-xs font-semibold text-gray-400 mb-1">Aviso (días)</label>
+              <input id="man-lead" type="number" min="1" max="90" value="7" required class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-2.5 py-2.5 text-sm text-white outline-none" />
+            </div>
+            <button type="submit" class="flex-1 px-4 py-2.5 rounded-xl bg-neon hover:bg-neonHover text-black font-extrabold text-sm transition active:scale-95">Agregar</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- ============ PESTAÑA 3: MAESTRO ============ -->
+    <section id="tab-master" class="hidden space-y-5">
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-6 space-y-4">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 class="text-xl font-extrabold text-white">Archivo Maestro &amp; Conciliación de Stock</h2>
+            <p class="text-sm text-gray-400 mt-1">
+              Importá tu listado maestro (Excel <code class="text-neon">.xlsx</code>, <code class="text-neon">.csv</code> o pegado rápido) con columnas: <strong class="text-gray-200">Código Interno, Descripción Oficial, Stock Teórico</strong>.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <input id="master-file-input" type="file" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="importMasterFile(event)" />
+            <button onclick="document.getElementById('master-file-input').click()" class="px-4 py-2.5 rounded-xl bg-neon hover:bg-neonHover text-black font-extrabold text-xs sm:text-sm transition">Importar Excel / CSV</button>
+            <button onclick="togglePasteMaster()" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-xs sm:text-sm border border-gray-700 transition">Pegar Texto / CSV</button>
+          </div>
+        </div>
+
+        <div id="paste-master-box" class="hidden bg-bgMain border border-gray-800 rounded-xl p-4 space-y-3">
+          <p class="text-xs text-gray-400">Pegá líneas separadas por punto y coma (<code class="text-neon">;</code>), coma (<code class="text-neon">,</code>) o tabulación. Ejemplo: <code class="text-gray-200">1045;Queso Cremoso Horma x Kg;25</code></p>
+          <textarea id="paste-master-textarea" rows="5" placeholder="1045;Queso Cremoso Horma x Kg;25&#10;2018;Jamón Cocido Natural Pieza;14&#10;3090;Yogur Entero Frutilla 1L;40" class="w-full bg-bgCard border border-gray-700 rounded-xl p-3 text-xs font-mono text-gray-200 outline-none focus:border-neon"></textarea>
+          <div class="flex justify-end gap-2">
+            <button onclick="togglePasteMaster()" class="px-3 py-2 rounded-xl bg-bgElevated text-xs font-bold text-gray-300">Cancelar</button>
+            <button onclick="processPastedMaster()" class="px-4 py-2 rounded-xl bg-neon text-black text-xs font-extrabold">Cargar al Maestro</button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border border-gray-800">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-bgElevated text-gray-400 text-xs uppercase border-b border-gray-800">
+                <th class="py-3 px-3.5">Cód. Interno</th>
+                <th class="py-3 px-3.5">Descripción Oficial (Maestro)</th>
+                <th class="py-3 px-3.5 text-right">Stock Teórico</th>
+                <th class="py-3 px-3.5 text-right">Stock Real</th>
+                <th class="py-3 px-3.5 text-right">Diferencia</th>
+                <th class="py-3 px-3.5">Estado</th>
+              </tr>
+            </thead>
+            <tbody id="reconcile-table-body" class="divide-y divide-gray-800 text-sm"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ PESTAÑA 4: NOTIFICACIONES ============ -->
+    <section id="tab-alerts" class="hidden space-y-5">
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-6 space-y-2">
+        <h2 class="text-xl font-extrabold text-white">Centro de Notificaciones y Vinculación Externa</h2>
+        <p class="text-sm text-gray-400">
+          <strong class="text-gray-200">5 vías integradas</strong> para recibir alarmas reales y llevar tus vencimientos a WhatsApp, Calendario, Excel, Google Sheets o Notas.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="bg-bgCard border border-gray-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-lg bg-neon/15 text-neon text-xs font-extrabold">1. Sistema / Navegador</span>
+              <span id="notif-permission-status" class="text-xs font-bold text-gray-400">Estado: Verificando...</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Notificaciones Push + Alarma Sonora</h3>
+            <p class="text-xs sm:text-sm text-gray-400 leading-relaxed">Activa notificaciones nativas (PWA) y un aviso sonoro automático cuando un lote entra en fecha crítica.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button onclick="requestNotificationPermission()" class="px-4 py-2.5 rounded-xl bg-neon hover:bg-neonHover text-black font-extrabold text-xs sm:text-sm transition">Activar Notificaciones</button>
+            <button onclick="triggerImmediateAlertCheck(true)" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-xs sm:text-sm border border-gray-700 transition">Probar Alerta</button>
+          </div>
+        </div>
+
+        <div class="bg-bgCard border border-amberAlert/40 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-lg bg-amberAlert/20 text-amberAlert text-xs font-extrabold">2. Alarma Garantizada Offline</span>
+              <span class="text-xs font-semibold text-amber-300">Google · Apple · Outlook</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Exportar Recordatorios (.ics)</h3>
+            <p class="text-xs sm:text-sm text-gray-400 leading-relaxed">Archivo <code class="text-amberAlert">.ics</code> con alarmas a las 08:00 AM en fecha de aviso previo y día del vencimiento. El celular avisa aunque cierres el navegador.</p>
+          </div>
+          <div class="pt-2">
+            <button onclick="downloadICS()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-amberAlert hover:bg-amber-500 text-black font-extrabold text-xs sm:text-sm transition">Descargar .ics</button>
+          </div>
+        </div>
+
+        <div class="bg-bgCard border border-gray-800 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-400 text-xs font-extrabold">3. Planillas de Cálculo</span>
+              <span class="text-xs font-semibold text-gray-400">Excel · Google Sheets</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Exportar Reporte a Excel / CSV</h3>
+            <p class="text-xs sm:text-sm text-gray-400 leading-relaxed">Planilla completa con <strong class="text-gray-200">Estado de Alerta</strong> y diferencias de conciliación.</p>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button onclick="exportToExcel()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs sm:text-sm transition">Excel (.xlsx)</button>
+            <button onclick="exportToCSV()" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-xs sm:text-sm border border-gray-700 transition">CSV</button>
+          </div>
+        </div>
+
+        <!-- ★ TARJETA WHATSAPP + CALLMEBOT ★ -->
+        <div class="bg-bgCard border border-neon/40 rounded-2xl p-5 flex flex-col justify-between space-y-4">
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="px-2.5 py-1 rounded-lg bg-neon/20 text-neon text-xs font-extrabold">4. WhatsApp Gratis (wa.me)</span>
+              <span class="text-xs font-semibold text-gray-400">Sin API paga</span>
+            </div>
+            <h3 class="text-lg font-extrabold text-white">Aviso por WhatsApp en un Toque</h3>
+            <p class="text-xs sm:text-sm text-gray-400 leading-relaxed">
+              Arma el resumen priorizando <strong class="text-gray-200">&ldquo;Se vence hoy este código&rdquo;</strong> y abre WhatsApp listo para enviar. No usa servicios pagos: se abre <code class="text-neon">wa.me</code> directamente.
+            </p>
+            <div>
+              <label for="whatsapp-phone-input" class="block text-[11px] font-semibold text-gray-400 mb-1">
+                Número destino (con código país, sin + ni espacios). Ej: 5492604123456
+              </label>
+              <input id="whatsapp-phone-input" type="tel" oninput="saveWhatsAppPhone()" placeholder="Vacío = elegir contacto/chat en WhatsApp" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 outline-none" />
+              <p class="text-[10px] text-gray-500 mt-1">Se guarda en este navegador. 54 = Argentina, 9 = móvil, 260 = área, resto = número.</p>
+            </div>
+
+            <!-- CallMeBot auto -->
+            <div class="mt-3 pt-3 border-t border-gray-800 space-y-2">
+              <p class="text-[11px] font-bold text-amberAlert">Auto-envío con CallMeBot (opcional, gratis, solo a tu número)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-gray-400 mb-1">Tu número CallMeBot (ej: 5492604123456)</label>
+                  <input id="cmb-phone-input" type="tel" oninput="saveCallMeBot()" placeholder="5492604123456" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 outline-none" />
+                </div>
+                <div>
+                  <label class="block text-[10px] text-gray-400 mb-1">API Key de CallMeBot</label>
+                  <input id="cmb-apikey-input" type="text" oninput="saveCallMeBot()" placeholder="123456" class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 outline-none" />
+                </div>
+              </div>
+              <label class="flex items-center gap-2 text-xs text-gray-300">
+                <input id="cmb-auto-toggle" type="checkbox" onchange="saveCallMeBot()" class="accent-neon" />
+                Enviar automáticamente al abrir la app si hay productos críticos (máx 1 vez/día)
+              </label>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <button onclick="sendCallMeBotNow()" class="px-3 py-1.5 rounded-xl bg-amberAlert/20 hover:bg-amberAlert/30 text-xs font-bold text-amberAlert border border-amberAlert/40">
+                  Probar envío CallMeBot
+                </button>
+                <button onclick="toggleCallMeBotHelp()" class="px-3 py-1.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-neon border border-neon/30">
+                  ¿Cómo obtener la API Key?
+                </button>
+              </div>
+              <div id="cmb-help" class="hidden bg-bgMain border border-gray-800 rounded-xl p-3 text-[11px] text-gray-300 space-y-1">
+                <p>1. Agregá a WhatsApp el número <strong class="text-amberAlert">+34 644 51 95 23</strong>.</p>
+                <p>2. Mandale el mensaje exacto: <code class="text-neon">I allow callmebot to send me messages</code></p>
+                <p>3. Te responde con tu <strong>API key</strong> (ej: 123456). Copiala acá arriba.</p>
+                <p>4. Tu número debe estar con código de país (sin +, sin espacios).</p>
+                <p class="text-amberAlert">Límite: ~1 mensaje cada 5 minutos. Solo te llega a vos.</p>
+              </div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2 pt-2">
+            <button onclick="openWhatsAppAlerts()" class="px-4 py-2.5 rounded-xl bg-neon hover:bg-neonHover text-black font-extrabold text-xs sm:text-sm transition">Enviar por WhatsApp</button>
+            <button onclick="copyAlertsSummary()" class="px-3.5 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-xs sm:text-sm border border-gray-700 transition">Copiar</button>
+            <button onclick="shareAlertsNative()" class="px-3.5 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-gray-200 font-bold text-xs sm:text-sm border border-gray-700 transition">Compartir</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <span class="px-2.5 py-1 rounded-lg bg-purple-500/20 text-purple-300 text-xs font-extrabold">5. Automatización Avanzada (Opcional)</span>
+            <h3 class="text-lg font-extrabold text-white mt-1.5">Vincular con Google Sheets / Correo vía Apps Script</h3>
+            <p class="text-xs sm:text-sm text-gray-400 mt-1">Publicá un Web App en <strong class="text-gray-200">Google Apps Script</strong> y pegá su URL para enviar todo con un clic.</p>
+          </div>
+          <button onclick="toggleAppsScriptHelp()" class="px-3 py-1.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-neon border border-neon/30 self-start">Ver código</button>
+        </div>
+
+        <div id="apps-script-help" class="hidden bg-bgMain border border-gray-800 rounded-xl p-4 space-y-2">
+          <p class="text-xs text-gray-300 font-semibold">Pegá esto en Google Sheet (<span class="text-neon">Extensiones &rarr; Apps Script</span>), implementalo como <em>Aplicación web (Acceso: Cualquier persona)</em> y copiá la URL:</p>
+          <pre class="text-[11px] font-mono text-gray-300 bg-bgCard p-3 rounded-lg overflow-x-auto border border-gray-800">function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  sheet.clear();
+  sheet.appendRow(["Fecha Reporte", "Estado", "Código", "Descripción", "Cantidad", "Vencimiento", "Días Restantes"]);
+  data.items.forEach(function(item) {
+    sheet.appendRow([data.timestamp, item.statusLabel, item.code, item.description, item.quantity, item.expiryDate, item.daysLeft]);
+  });
+  if (data.criticalCount > 0) {
+    MailApp.sendEmail(Session.getActiveUser().getEmail(), "Alerta Vencimientos Stock (" + data.criticalCount + ")", data.summaryText);
+  }
+  return ContentService.createTextOutput(JSON.stringify({ok: true})).setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-3">
+          <input id="webhook-url-input" type="url" placeholder="https://script.google.com/macros/s/TU_ID/exec" class="flex-1 bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-gray-500 outline-none" />
+          <button onclick="saveWebhookUrl()" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-gray-700 text-white font-bold text-sm border border-gray-700 transition">Guardar URL</button>
+          <button onclick="sendToWebhook()" class="px-5 py-2.5 rounded-xl bg-neon hover:bg-neonHover text-black font-extrabold text-sm transition">Enviar a Sheets</button>
+        </div>
+      </div>
+
+      <div class="bg-bgCard border border-gray-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 class="text-sm font-extrabold text-white">Administración de Datos Locales</h4>
+          <p class="text-xs text-gray-400">Todo se guarda en <code class="text-gray-300">localStorage</code> de este navegador.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadDemoDataConfirm()" class="px-3.5 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-neon border border-neon/30 transition">Restaurar Ejemplos</button>
+          <button onclick="clearAllDataConfirm()" class="px-3.5 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-xs font-bold text-coralCritical border border-coralCritical/30 transition">Vaciar Todo</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="quick-actions">
+    <button onclick="quickOpenCamera()" class="flex-1 fab-btn rounded-2xl bg-neon text-black font-extrabold text-sm shadow-2xl shadow-neon/30 flex items-center justify-center gap-2">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+      </svg>
+      Escanear
+    </button>
+    <button onclick="openWhatsAppAlerts()" class="flex-1 fab-btn rounded-2xl bg-bgElevated border border-neon/40 text-neon font-extrabold text-sm shadow-2xl flex items-center justify-center gap-2">
+      <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+        <path d="M20.52 3.48A11.86 11.86 0 0012.05 0C5.5 0 .18 5.32.18 11.87c0 2.09.55 4.13 1.6 5.93L0 24l6.37-1.67a11.86 11.86 0 005.68 1.45h.01c6.55 0 11.87-5.32 11.87-11.87 0-3.17-1.24-6.15-3.41-8.43z"/>
+      </svg>
+      WhatsApp
+    </button>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ESTADO GLOBAL Y PERSISTENCIA
+    // =========================================================================
+    const STORAGE_KEYS = {
+      STOCK: 'cf_pro_stock_v1',
+      MASTER: 'cf_pro_master_v1',
+      WEBHOOK: 'cf_pro_webhook_v1',
+      WHATSAPP_PHONE: 'cf_pro_wa_phone_v1',
+      NOTIFIED_TODAY: 'cf_pro_notified_date_v1'
+    };
+    const STORAGE_KEYS_CMB = {
+      PHONE: 'cf_pro_cmb_phone_v1',
+      APIKEY: 'cf_pro_cmb_apikey_v1',
+      AUTO: 'cf_pro_cmb_auto_v1',
+      LAST_SENT: 'cf_pro_cmb_last_sent_v1'
+    };
+
+    let stockItems = [];
+    let masterItems = [];
+    let ocrPendingQueue = [];
+    let currentFilter = 'ALL';
+
+    function getOffsetDateStr(daysOffset) {
+      const d = new Date(); d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() + daysOffset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function calculateDaysLeft(expiryStr) {
+      if (!expiryStr) return 999;
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const [y, m, d] = expiryStr.split('-').map(Number);
+      const exp = new Date(y, m - 1, d); exp.setHours(0, 0, 0, 0);
+      return Math.round((exp - today) / 86400000);
+    }
+
+    function getItemStatus(item) {
+      const daysLeft = calculateDaysLeft(item.expiryDate);
+      const lead = Number(item.leadDays) || 7;
+      if (daysLeft < 0) return { key: 'EXPIRED', label: `Vencido (${Math.abs(daysLeft)}d)`, daysLeft, priority: 1 };
+      if (daysLeft === 0) return { key: 'EXPIRED', label: 'Vence HOY', daysLeft, priority: 1 };
+      if (daysLeft <= lead) return { key: 'UPCOMING', label: `Vence en ${daysLeft}d`, daysLeft, priority: 2 };
+      return { key: 'OK', label: `OK (${daysLeft}d)`, daysLeft, priority: 3 };
+    }
+
+    function getSeedData() {
+      return {
+        master: [
+          { code: '10583', description: 'PAÑALES (TALLE G) DUFFY X 32 UN', theoreticalQty: 12.0 },
+          { code: '10603', description: 'YOGUR FRUTILLA RAMOLAC X 125 GRS', theoreticalQty: 36.0 },
+          { code: '10604', description: 'YOGUR VAINILLA RAMOLAC X 125 GRS', theoreticalQty: 15.0 },
+          { code: '10730', description: 'DULCE DE LECHE ARRODUL X 400 GRS', theoreticalQty: 48.0 },
+          { code: '10740', description: 'SALCHICHAS GRANJA IRIS (LARGAS) X 12 UNID -720 GRS', theoreticalQty: 96.0 },
+          { code: '10754', description: 'YOGUR VAINILLA ILOLAY SACHET X 900 GRS', theoreticalQty: 72.0 }
+        ],
+        stock: [
+          { id: crypto.randomUUID(), code: '10740', description: 'SALCHICHAS GRANJA IRIS (LARGAS) X 12 UNID -720 GRS', quantity: 96, pieces: 0, lotNumber: 'L-01', expiryDate: getOffsetDateStr(-1), leadDays: 5 },
+          { id: crypto.randomUUID(), code: '10754', description: 'YOGUR VAINILLA ILOLAY SACHET X 900 GRS', quantity: 72, pieces: 0, lotNumber: 'L-02', expiryDate: getOffsetDateStr(0), leadDays: 5 },
+          { id: crypto.randomUUID(), code: '10603', description: 'YOGUR FRUTILLA RAMOLAC X 125 GRS', quantity: 36, pieces: 0, lotNumber: 'L-03', expiryDate: getOffsetDateStr(3), leadDays: 7 },
+          { id: crypto.randomUUID(), code: '10730', description: 'DULCE DE LECHE ARRODUL X 400 GRS', quantity: 48, pieces: 0, lotNumber: 'L-04', expiryDate: getOffsetDateStr(20), leadDays: 7 }
+        ]
+      };
+    }
+
+    function defaultState() {
+      return getSeedData();
+    }
+
+    function loadState() {
+      let stateKey = STORAGE_KEYS.STOCK;
+      try {
+        const savedStock = localStorage.getItem(STORAGE_KEYS.STOCK);
+        const parsedStock = savedStock ? JSON.parse(savedStock) : undefined;
+        if (savedStock && !Array.isArray(parsedStock)) throw new Error('Stock guardado no es una lista');
+
+        stateKey = STORAGE_KEYS.MASTER;
+        const savedMaster = localStorage.getItem(STORAGE_KEYS.MASTER);
+        const parsedMaster = savedMaster ? JSON.parse(savedMaster) : undefined;
+        if (savedMaster && !Array.isArray(parsedMaster)) throw new Error('Maestro guardado no es una lista');
+
+        const state = {
+          ...defaultState(),
+          ...(parsedStock ? { stock: parsedStock } : {}),
+          ...(parsedMaster ? { master: parsedMaster } : {})
+        };
+        stockItems = state.stock;
+        masterItems = state.master;
+        if (!savedStock && !savedMaster) saveState();
+      } catch (e) {
+        console.warn('Estado corrupto en localStorage, se restablece:', e);
+        try { localStorage.removeItem(stateKey); } catch (_) {}
+        const state = defaultState();
+        stockItems = state.stock;
+        masterItems = state.master;
+        saveState();
+      }
+
+      try {
+        const savedWebhook = localStorage.getItem(STORAGE_KEYS.WEBHOOK);
+        if (savedWebhook) document.getElementById('webhook-url-input').value = savedWebhook;
+        const savedWa = localStorage.getItem(STORAGE_KEYS.WHATSAPP_PHONE);
+        if (savedWa && document.getElementById('whatsapp-phone-input')) document.getElementById('whatsapp-phone-input').value = savedWa;
+      } catch (e) {
+        console.warn('No se pudieron cargar las preferencias de localStorage:', e);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stockItems));
+        localStorage.setItem(STORAGE_KEYS.MASTER, JSON.stringify(masterItems));
+      } catch (e) {
+        console.warn('No se pudo guardar el estado:', e);
+      }
+    }
+
+    // =========================================================================
+    // UI HELPERS
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'border-neon/60 bg-bgCard text-white',
+        warning: 'border-amberAlert/70 bg-bgCard text-amber-100',
+        error: 'border-coralCritical/70 bg-bgCard text-red-100',
+        info: 'border-gray-700 bg-bgCard text-gray-100'
+      };
+      const dotColors = { success: 'bg-neon', warning: 'bg-amberAlert', error: 'bg-coralCritical', info: 'bg-sky-400' };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto border ${colors[type] || colors.info} rounded-2xl px-4 py-3 shadow-2xl flex items-start gap-3 transition-all duration-300`;
+      el.innerHTML = `<span class="w-2.5 h-2.5 rounded-full ${dotColors[type] || dotColors.info} mt-1.5 shrink-0"></span><p class="text-xs sm:text-sm font-medium leading-snug flex-1">${message}</p>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0'; el.style.transform = 'translateY(8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 4200);
+    }
+
+    function openConfirmModal(title, message, onConfirm) {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      modal.classList.remove('hidden');
+      const okBtn = document.getElementById('confirm-ok-btn');
+      const cancelBtn = document.getElementById('confirm-cancel-btn');
+      const cleanup = () => modal.classList.add('hidden');
+      cancelBtn.onclick = cleanup;
+      okBtn.onclick = () => { cleanup(); onConfirm(); };
+    }
+
+    function switchTab(tabName) {
+      const tabs = ['dashboard', 'scanner', 'master', 'alerts'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+        const btn = document.getElementById(`nav-${t}`);
+        if (t === tabName) btn.className = 'nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-neon text-black';
+        else btn.className = 'nav-btn px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap flex items-center gap-2 transition bg-bgCard text-gray-300 hover:bg-bgElevated';
+      });
+      if (tabName === 'dashboard') renderDashboard();
+      if (tabName === 'master') renderReconciliation();
+      if (tabName === 'alerts') updateNotificationStatusUI();
+    }
+
+    function quickOpenCamera() {
+      switchTab('scanner');
+      setTimeout(() => document.getElementById('ocr-camera-input').click(), 120);
+    }
+
+    // =========================================================================
+    // DASHBOARD
+    // =========================================================================
+    function setStockFilter(filterKey) {
+      currentFilter = filterKey;
+      ['ALL', 'EXPIRED', 'UPCOMING', 'OK'].forEach(k => {
+        const btn = document.getElementById(`filter-${k}`);
+        if (k === filterKey) btn.className = 'filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-neon text-black transition';
+        else {
+          const textColor = k === 'EXPIRED' ? 'text-coralCritical' : k === 'UPCOMING' ? 'text-amberAlert' : 'text-gray-300';
+          btn.className = `filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated ${textColor} hover:bg-gray-700 transition`;
+        }
+      });
+      renderDashboard();
+    }
+
+    function getReconciliationSummary() {
+      const codeSet = new Set([...masterItems.map(m => String(m.code).trim()), ...stockItems.map(s => String(s.code).trim())]);
+      const rows = [];
+      codeSet.forEach(code => {
+        const master = masterItems.find(m => String(m.code).trim() === code);
+        const realQty = stockItems.filter(s => String(s.code).trim() === code).reduce((acc, cur) => acc + (Number(cur.quantity) || 0), 0);
+        const theoreticalQty = master ? (Number(master.theoreticalQty) || 0) : 0;
+        const diff = Number((realQty - theoreticalQty).toFixed(2));
+        const desc = master ? master.description : (stockItems.find(s => String(s.code).trim() === code)?.description || 'Sin descripción en Maestro');
+        rows.push({ code, description: desc, theoreticalQty, realQty: Number(realQty.toFixed(2)), diff, inMaster: Boolean(master) });
+      });
+      return rows.sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }));
+    }
+
+    function renderDashboard() {
+      const enriched = stockItems.map(item => ({ ...item, status: getItemStatus(item) })).sort((a, b) => a.status.daysLeft - b.status.daysLeft);
+      const expiredList = enriched.filter(i => i.status.key === 'EXPIRED');
+      const upcomingList = enriched.filter(i => i.status.key === 'UPCOMING');
+      const totalUnits = enriched.reduce((sum, i) => sum + (Number(i.quantity) || 0), 0);
+      const reconcileRows = getReconciliationSummary();
+      const diffCount = reconcileRows.filter(r => Math.abs(r.diff) > 0.001).length;
+
+      document.getElementById('kpi-total').textContent = enriched.length;
+      document.getElementById('kpi-units').textContent = `${totalUnits.toFixed(2).replace(/\.00$/, '')} unid/kg totales`;
+      document.getElementById('kpi-upcoming').textContent = upcomingList.length;
+      document.getElementById('kpi-expired').textContent = expiredList.length;
+      document.getElementById('kpi-diffs').textContent = diffCount;
+
+      const totalAlerts = expiredList.length + upcomingList.length;
+      document.getElementById('header-alert-badge').textContent = totalAlerts;
+
+      const alertsListEl = document.getElementById('active-alerts-list');
+      const criticalItems = [...expiredList, ...upcomingList];
+
+      if (criticalItems.length === 0) {
+        alertsListEl.innerHTML = `<div class="col-span-full bg-bgMain border border-gray-800 rounded-xl p-4 text-center text-sm text-gray-400">Sin vencimientos críticos ni próximos dentro de los días de aviso configurados.</div>`;
+      } else {
+        alertsListEl.innerHTML = criticalItems.map(item => {
+          const isExp = item.status.key === 'EXPIRED';
+          const borderClass = isExp ? 'border-coralCritical/50 bg-coralCritical/10' : 'border-amberAlert/50 bg-amberAlert/10';
+          const badgeClass = isExp ? 'bg-coralCritical text-white' : 'bg-amberAlert text-black';
+          return `<div class="border ${borderClass} rounded-xl p-3 flex items-start justify-between gap-2.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-extrabold ${badgeClass}">${item.status.label}</span>
+                <span class="text-xs font-mono text-gray-300 font-bold">#${escapeHtml(item.code)}</span>
+              </div>
+              <p class="text-sm font-bold text-white truncate mt-1">${escapeHtml(item.description)}</p>
+              <p class="text-xs text-gray-300 mt-0.5">Cant: <strong>${item.quantity}</strong>${item.pieces ? ` · Pzas: <strong>${item.pieces}</strong>` : ''}${item.lotNumber ? ` · Lote: <strong>${escapeHtml(item.lotNumber)}</strong>` : ''} · Vence: <strong>${formatDateAR(item.expiryDate)}</strong></p>
+            </div>
+            <button onclick="deleteStockItem('${item.id}')" class="p-1.5 rounded-lg bg-bgMain/80 hover:bg-coralCritical text-gray-400 hover:text-white transition shrink-0" title="Dar de baja">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+            </button>
+          </div>`;
+        }).join('');
+      }
+
+      const query = (document.getElementById('stock-search').value || '').trim().toLowerCase();
+      const filtered = enriched.filter(item => {
+        const matchesFilter = currentFilter === 'ALL' || item.status.key === currentFilter;
+        const matchesQuery = !query || item.code.toLowerCase().includes(query) || item.description.toLowerCase().includes(query) || String(item.lotNumber || '').toLowerCase().includes(query);
+        return matchesFilter && matchesQuery;
+      });
+
+      const tbody = document.getElementById('stock-table-body');
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="py-8 text-center text-gray-400 text-sm">No hay productos que coincidan con el filtro.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        let badgeHtml = '';
+        if (item.status.key === 'EXPIRED') badgeHtml = `<span class="chip chip-red">${item.status.label}</span>`;
+        else if (item.status.key === 'UPCOMING') badgeHtml = `<span class="chip chip-amber">${item.status.label}</span>`;
+        else badgeHtml = `<span class="chip chip-green">${item.status.label}</span>`;
+
+        const metaParts = [];
+        if (item.pieces) metaParts.push(`Pzas: ${item.pieces}`);
+        if (item.lotNumber) metaParts.push(`Lote: ${escapeHtml(item.lotNumber)}`);
+
+        return `<tr class="hover:bg-bgElevated/50 transition">
+          <td class="py-3 px-3.5 whitespace-nowrap">${badgeHtml}</td>
+          <td class="py-3 px-3.5 font-mono font-bold text-white whitespace-nowrap">${escapeHtml(item.code)}</td>
+          <td class="py-3 px-3.5 text-gray-200 font-medium">${escapeHtml(item.description)}${metaParts.length ? `<span class="block text-xs font-mono text-gray-400 mt-0.5">${metaParts.join(' · ')}</span>` : ''}</td>
+          <td class="py-3 px-3.5 text-right font-extrabold text-white whitespace-nowrap">${item.quantity}</td>
+          <td class="py-3 px-3.5 text-gray-300 whitespace-nowrap">${formatDateAR(item.expiryDate)}</td>
+          <td class="py-3 px-3.5 text-center text-xs text-gray-400 whitespace-nowrap">${item.leadDays}d antes</td>
+          <td class="py-3 px-3.5 text-right whitespace-nowrap">
+            <button onclick="deleteStockItem('${item.id}')" class="px-2.5 py-1 rounded-lg bg-bgElevated hover:bg-coralCritical text-xs font-bold text-gray-300 hover:text-white transition">Baja</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function deleteStockItem(id) {
+      stockItems = stockItems.filter(i => i.id !== id);
+      saveState(); renderDashboard();
+      showToast('Lote eliminado del inventario.', 'info');
+    }
+
+    // =========================================================================
+    // ESCÁNER OCR — DETECCIÓN AUTOMÁTICA DE ENCABEZADOS + LECTURA POR COLUMNAS
+    // =========================================================================
+    const OCR_COL_DEFS = [
+      { name: 'Código',      synonyms: ['codigo','código','cod','cód','plu','sku','art','artículo','articulo'], wl: '0123456789' },
+      { name: 'Cantidad',    synonyms: ['cantidad','cant','cant.','ctd','ctd.','qty'], wl: '0123456789,.' },
+      { name: 'Piezas',      synonyms: ['piezas','pieza','pzas','pza','pzas.','unid','unidades','bultos'], wl: '0123456789,.' },
+      { name: 'Detalle',     synonyms: ['detalle','descripcion','descripción','desc','producto','artículo','articulo','mercaderia','mercadería'], wl: 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZabcdefghijklmnñopqrstuvwxyzÁÉÍÓÚÜáéíóúü0123456789 .,-/%()' },
+      { name: 'Vencimiento', synonyms: ['vencimiento','venc','venc.','vto','vto.','fecha vto','fecha venc','caducidad','exp'], wl: '0123456789/.- ' },
+      { name: 'Lote',        synonyms: ['lote','lot','lt','nro lote','n° lote','batch'], wl: 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789-/.#' }
+    ];
+
+    const OCR_COLS_FALLBACK = [
+      { name: 'Código',      wl: '0123456789',                 x0: 0.02, x1: 0.14 },
+      { name: 'Cantidad',    wl: '0123456789,.',               x0: 0.14, x1: 0.24 },
+      { name: 'Piezas',      wl: '0123456789,.',               x0: 0.24, x1: 0.32 },
+      { name: 'Detalle',     wl: 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZabcdefghijklmnñopqrstuvwxyzÁÉÍÓÚÜáéíóúü0123456789 .,-/%()', x0: 0.32, x1: 0.72 },
+      { name: 'Vencimiento', wl: '0123456789/.- ',             x0: 0.72, x1: 0.86 },
+      { name: 'Lote',        wl: 'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ0123456789-/.#', x0: 0.86, x1: 0.99 }
+    ];
+
+    function binarizeCanvas(canvas, radius = 25) {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const W = canvas.width, H = canvas.height;
+      const imageData = ctx.getImageData(0, 0, W, H);
+      const data = imageData.data;
+      const gray = new Uint8ClampedArray(W * H);
+      const S = W + 1;
+      const integral = new Float64Array(S * (H + 1));
+      for (let i = 0; i < gray.length; i++) gray[i] = 0.299 * data[4 * i] + 0.587 * data[4 * i + 1] + 0.114 * data[4 * i + 2];
+      for (let y = 1; y <= H; y++) {
+        let rowSum = 0;
+        for (let x = 1; x <= W; x++) { rowSum += gray[(y - 1) * W + (x - 1)]; integral[y * S + x] = integral[(y - 1) * S + x] + rowSum; }
+      }
+      for (let y = 0; y < H; y++) {
+        const y0 = Math.max(0, y - radius), y1 = Math.min(H, y + radius + 1);
+        for (let x = 0; x < W; x++) {
+          const x0 = Math.max(0, x - radius), x1 = Math.min(W, x + radius + 1);
+          const area = (x1 - x0) * (y1 - y0);
+          const mean = (integral[y1 * S + x1] - integral[y0 * S + x1] - integral[y1 * S + x0] + integral[y0 * S + x0]) / area;
+          const v = gray[y * W + x] < mean * 0.9 ? 0 : 255;
+          const k = 4 * (y * W + x);
+          data[k] = data[k + 1] = data[k + 2] = v; data[k + 3] = 255;
+        }
+      }
+      ctx.putImageData(imageData, 0, 0);
+    }
+
+    function loadImageToCanvas(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 2200;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round((h * maxDim) / w); w = maxDim; }
+              else { w = Math.round((w * maxDim) / h); h = maxDim; }
+            }
+            const PAD = 30;
+            const c = document.createElement('canvas');
+            c.width = w + PAD * 2; c.height = h + PAD * 2;
+            const ctx = c.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+            ctx.drawImage(img, PAD, PAD, w, h);
+            binarizeCanvas(c, 25);
+            resolve({ canvas: c, pad: PAD, scaledW: w, scaledH: h });
+          };
+          img.onerror = reject;
+          img.src = e.target.result;
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function normHeader(s) {
+      return String(s || '').toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+
+    async function detectHeaderColumns(srcCanvas, progressCb) {
+      const W = srcCanvas.width, H = srcCanvas.height;
+      const stripH = Math.round(H * 0.30);
+      const strip = document.createElement('canvas');
+      strip.width = W; strip.height = stripH;
+      const sctx = strip.getContext('2d');
+      sctx.fillStyle = '#ffffff'; sctx.fillRect(0, 0, W, stripH);
+      sctx.drawImage(srcCanvas, 0, 0, W, stripH, 0, 0, W, stripH);
+      const dataUrl = strip.toDataURL('image/png');
+      if (progressCb) progressCb(0.05);
+      const res = await Tesseract.recognize(dataUrl, 'spa', {
+        logger: m => { if (m.status === 'recognizing text' && progressCb) progressCb(0.05 + m.progress * 0.25); }
+      });
+      const words = res.data.words || [];
+      const headerHits = [];
+      for (const def of OCR_COL_DEFS) {
+        const syn1 = def.synonyms.map(normHeader);
+        let best = null;
+        for (const w of words) {
+          const nw = normHeader(w.text);
+          if (!nw) continue;
+          if (syn1.includes(nw) || syn1.some(s => nw === s || nw.startsWith(s + ' ') || nw.endsWith(' ' + s))) {
+            if (!best || w.bbox.x0 < best.bbox.x0) best = w;
+          }
+        }
+        if (!best) {
+          for (let i = 0; i < words.length - 1; i++) {
+            const pair = normHeader(words[i].text + ' ' + words[i + 1].text);
+            if (syn1.some(s => s === pair || s.includes(pair) || pair.startsWith(s))) {
+              const w = { text: words[i].text + ' ' + words[i + 1].text,
+                bbox: { x0: Math.min(words[i].bbox.x0, words[i + 1].bbox.x0),
+                        x1: Math.max(words[i].bbox.x1, words[i + 1].bbox.x1),
+                        y0: Math.min(words[i].bbox.y0, words[i + 1].bbox.y0),
+                        y1: Math.max(words[i].bbox.y1, words[i + 1].bbox.y1) } };
+              if (!best || w.bbox.x0 < best.bbox.x0) best = w;
+            }
+          }
+        }
+        if (best) {
+          headerHits.push({ name: def.name, x0: best.bbox.x0, x1: best.bbox.x1,
+            y: (best.bbox.y0 + best.bbox.y1) / 2, y1: best.bbox.y1, text: best.text });
+        }
+      }
+      if (headerHits.length < 2) return { found: false, cols: null, headerBottomY: 0 };
+      headerHits.sort((a, b) => a.x0 - b.x0);
+      const headerBottomY = Math.max(...headerHits.map(h => h.y1)) + 20;
+      const cols = [];
+      for (let i = 0; i < headerHits.length; i++) {
+        const cur = headerHits[i]; const next = headerHits[i + 1];
+        const left = Math.max(0, cur.x0 - 15);
+        const right = next ? Math.min(W, next.x0 - 15) : W;
+        const def = OCR_COL_DEFS.find(d => d.name === cur.name);
+        cols.push({ name: cur.name, wl: def ? def.wl : '', x0: left / W, x1: right / W });
+      }
+      return { found: true, cols, headerBottomY, hits: headerHits };
+    }
+
+    async function ocrColumn(srcCanvas, col, yStart, progressCb) {
+      const W = srcCanvas.width, H = srcCanvas.height;
+      const x0 = Math.round(col.x0 * W), x1 = Math.round(col.x1 * W);
+      const y0 = Math.max(0, Math.round(yStart || 0));
+      const cw = Math.max(1, x1 - x0), ch = Math.max(1, H - y0);
+      const PAD = 30;
+      const c = document.createElement('canvas');
+      c.width = cw + PAD * 2; c.height = ch + PAD * 2;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(srcCanvas, x0, y0, cw, ch, PAD, PAD, cw, ch);
+      const dataUrl = c.toDataURL('image/png');
+      const res = await Tesseract.recognize(dataUrl, 'spa', {
+        logger: m => { if (m.status === 'recognizing text' && progressCb) progressCb(m.progress); }
+      });
+      return (res.data.lines || []).map(l => {
+        const text = (l.text || '').replace(/\s+/g, ' ').trim();
+        const yCenter = y0 + ((l.bbox.y0 + l.bbox.y1) / 2 - PAD);
+        return { text, y: yCenter };
+      }).filter(l => l.text);
+    }
+
+    function normalizeCodeChars(text) {
+      return String(text || '').replace(/\b[0-9OoIlSsBb]{3,12}\b/g, token => {
+        const digits = (token.match(/\d/g) || []).length;
+        if (digits < 2) return token;
+        return token.replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+      });
+    }
+
+    function parseDateFromText(text) {
+      let m = String(text || '').match(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})\b/);
+      if (m) {
+        let [, d, mm, y] = m;
+        if (y.length === 2) y = Number(y) >= 70 ? `19${y}` : `20${y}`;
+        const yyyy = Number(y), mo = Number(mm), dd = Number(d);
+        const check = new Date(yyyy, mo - 1, dd);
+        if (check.getFullYear() === yyyy && check.getMonth() === mo - 1 && check.getDate() === dd)
+          return { iso: `${yyyy}-${String(mo).padStart(2, '0')}-${String(dd).padStart(2, '0')}`, raw: m[0] };
+      }
+      m = String(text || '').match(/\b(\d{1,2})[\/.\-](\d{4})\b/);
+      if (m) { const mo = Number(m[1]), yyyy = Number(m[2]); if (mo >= 1 && mo <= 12) return { iso: `${yyyy}-${String(mo).padStart(2, '0')}-01`, raw: m[0] }; }
+      return null;
+    }
+
+    function parseLocalizedNumber(raw) {
+      const cleaned = String(raw ?? '').trim();
+      if (!cleaned) return null;
+      if (cleaned.includes('.') && cleaned.includes(',')) {
+        if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
+        return parseFloat(cleaned.replace(/,/g, ''));
+      }
+      if (cleaned.includes(',')) return parseFloat(cleaned.replace(',', '.'));
+      if (cleaned.includes('.')) {
+        const parts = cleaned.split('.');
+        if (parts.length === 2 && parts[1].length <= 2) return parseFloat(cleaned);
+        return parseFloat(cleaned.replace(/\./g, ''));
+      }
+      return parseFloat(cleaned);
+    }
+
+    function alignRowsByY(codeLines, otherCols, toleranceY) {
+      const tol = toleranceY || 30;
+      return codeLines.map(cl => {
+        const codeMatch = cl.text.match(/(\d{3,10})/);
+        const code = codeMatch ? codeMatch[1] : '';
+        const row = { y: cl.y, code, cells: {} };
+        for (const colName of Object.keys(otherCols)) {
+          const lines = otherCols[colName] || [];
+          const near = lines.filter(l => Math.abs(l.y - cl.y) <= tol * 2.2);
+          row.cells[colName] = near.map(l => l.text).join(' ').trim();
+        }
+        return row;
+      });
+    }
+
+    function rowsToItems(rows) {
+      const items = [];
+      for (const r of rows) {
+        if (!r.code) continue;
+        const cantText = normalizeCodeChars(r.cells['Cantidad'] || '');
+        const piezasText = normalizeCodeChars(r.cells['Piezas'] || '');
+        const descRaw = (r.cells['Detalle'] || '').replace(/\s+/g, ' ').trim();
+        const fechaRaw = r.cells['Vencimiento'] || '';
+        const loteRaw = (r.cells['Lote'] || '').replace(/\s+/g, ' ').trim();
+        const quantity = parseLocalizedNumber((cantText.match(/\d[\d.,]*/) || [''])[0]) ?? 1;
+        const pieces = parseLocalizedNumber((piezasText.match(/\d[\d.,]*/) || [''])[0]) ?? 0;
+        const dateResult = parseDateFromText(fechaRaw);
+        const expiryDate = dateResult ? dateResult.iso : '';
+        let lotNumber = '';
+        const lotMatch = loteRaw.match(/([A-Z0-9][A-Z0-9./\-]{1,})/i);
+        if (lotMatch) lotNumber = lotMatch[1].toUpperCase();
+        let description = descRaw
+          .replace(/\b\d{1,2}[\/.\-]\d{1,2}[\/.\-]\d{2,4}\b/g, ' ')
+          .replace(/\b(?:lote|lot|lt)\s*[:#\-]?\s*[A-Z0-9][A-Z0-9./\-]{1,}/gi, ' ')
+          .replace(/\s+/g, ' ').trim();
+        const masterMatch = masterItems.find(m => String(m.code).trim() === r.code);
+        if (masterMatch) description = masterMatch.description;
+        const needsReview = !description || description.length < 3 || !expiryDate || !lotNumber || !(quantity > 0) || /revisar/i.test(description);
+        items.push({ id: crypto.randomUUID(), code: r.code,
+          quantity: quantity > 0 ? quantity : 1, pieces: pieces || 0,
+          description: description || 'Revisar descripción',
+          expiryDate, lotNumber, leadDays: 7, needsReview });
+      }
+      return items;
+    }
+
+
+    // =========================================================================
+    // OCR POR RENGLONES (tolera hojas torcidas): una sola lectura + filas ancladas en el código
+    // =========================================================================
+    function fixCodeToken(t) {
+      let s = String(t || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1').replace(/S/g, '5').replace(/B/g, '8');
+      s = s.replace(/[^0-9]/g, '');
+      return s;
+    }
+
+    function parseSheetRows(words, imgW) {
+      const W = words.map(w => ({
+        text: String(w.text || '').trim(),
+        x0: w.bbox.x0, x1: w.bbox.x1, y0: w.bbox.y0, y1: w.bbox.y1,
+        cx: (w.bbox.x0 + w.bbox.x1) / 2, cy: (w.bbox.y0 + w.bbox.y1) / 2
+      })).filter(w => w.text);
+      const leftLimit = imgW * 0.22;
+      let anchors = W.filter(w => w.x0 < leftLimit && /^[^0-9A-Za-z]*[0-9OoIlSsB|]{4,6}$/.test(w.text) && (w.text.match(/\d/g) || []).length >= 3)
+        .sort((a, b) => a.cy - b.cy);
+      if (anchors.length === 0) return [];
+      const hs = anchors.map(a => a.y1 - a.y0).sort((a, b) => a - b);
+      const medH = hs[Math.floor(hs.length / 2)] || 20;
+      const tol = Math.max(10, medH * 0.9);
+      const rowFor = (a, slope) => W.filter(w => w !== a && w.x0 >= a.x1 - 5 &&
+        Math.abs(w.cy - (a.cy + slope * (w.cx - a.cx))) <= tol).sort((p, q) => p.x0 - q.x0);
+      let slope = 0;
+      for (let it = 0; it < 3; it++) {
+        let sxy = 0, sxx = 0;
+        for (const a of anchors) for (const w of rowFor(a, slope)) { const dx = w.cx - a.cx, dy = w.cy - a.cy; sxy += dx * dy; sxx += dx * dx; }
+        if (sxx > 0) slope = sxy / sxx;
+      }
+      return anchors.map(a => {
+        const r = rowFor(a, slope);
+        const nums = [];
+        let i = 0;
+        while (i < r.length && nums.length < 2 && /^\d[\d.,]*$/.test(r[i].text.replace(/[Oo]/g, '0'))) { nums.push(r[i].text.replace(/[Oo]/g, '0')); i++; }
+        const desc = r.slice(i).map(w => w.text).join(' ').replace(/[_|~=]+/g, ' ').replace(/\s+/g, ' ').trim();
+        // Fecha y lote escritos a mano al final de la descripción
+        const f = desc.match(/\b\d{1,2}[\/.\-](?:\d{1,2}[\/.\-]\d{2,4}|20\d\d)\b/);
+        const fecha = f ? f[0] : '';
+        const lote = f ? desc.slice(f.index + f[0].length).trim() : '';
+        const detalle = f ? desc.slice(0, f.index).trim() : desc;
+        return { y: a.cy, code: fixCodeToken(a.text), cells: { 'Cantidad': nums[0] || '', 'Piezas': nums[1] || '', 'Detalle': detalle, 'Vencimiento': fecha, 'Lote': lote } };
+      }).filter(r => r.code.length >= 4);
+    }
+
+    async function ocrWholeSheet(srcCanvas, progressCb) {
+      const res = await Tesseract.recognize(srcCanvas.toDataURL('image/png'), 'spa', {
+        logger: m => { if (m.status === 'recognizing text' && progressCb) progressCb(m.progress); }
+      });
+      return { words: res.data.words || [], text: res.data.text || '' };
+    }
+
+    async function processOCRImage(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const progressBox = document.getElementById('ocr-progress-box');
+      const statusText = document.getElementById('ocr-status-text');
+      const percentText = document.getElementById('ocr-percent-text');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      const previewArea = document.getElementById('ocr-preview-area');
+      progressBox.classList.remove('hidden'); previewArea.classList.remove('hidden');
+      statusText.textContent = 'Binarizando imagen...'; percentText.textContent = '3%';
+      progressBar.style.width = '3%';
+      try {
+        const loaded = await loadImageToCanvas(file);
+        const previewCanvas = document.getElementById('ocr-canvas');
+        previewCanvas.width = loaded.canvas.width; previewCanvas.height = loaded.canvas.height;
+        previewCanvas.getContext('2d').drawImage(loaded.canvas, 0, 0);
+        // 1) Lectura por renglones (tolera hojas torcidas)
+        try {
+          statusText.textContent = 'Leyendo la hoja por renglones...';
+          const whole = await ocrWholeSheet(loaded.canvas, p => {
+            const pct = 8 + p * 87;
+            percentText.textContent = `${Math.round(pct)}%`; progressBar.style.width = `${pct}%`;
+          });
+          const sheetRows = parseSheetRows(whole.words, loaded.canvas.width);
+          if (sheetRows.length >= 2) {
+            percentText.textContent = '100%'; progressBar.style.width = '100%';
+            statusText.textContent = 'Lectura completa.';
+            document.getElementById('ocr-raw-text').value = whole.text;
+            const itemsRow = rowsToItems(sheetRows);
+            ocrPendingQueue = itemsRow;
+            showToast(`Se leyeron ${itemsRow.length} renglones. Revisá las filas ámbar.`, 'success');
+            renderOcrReviewTable();
+            window.__lastCanvas = loaded.canvas;
+            return;
+          }
+        } catch (e) { console.warn('Lectura por renglones falló, uso columnas', e); }
+        statusText.textContent = 'Buscando encabezados (Código, Cantidad, Detalle...)...';
+        percentText.textContent = '8%'; progressBar.style.width = '8%';
+        let headerInfo = { found: false, cols: null, headerBottomY: 0 };
+        try {
+          headerInfo = await detectHeaderColumns(loaded.canvas, p => {
+            percentText.textContent = `${Math.round(5 + p * 15)}%`;
+            progressBar.style.width = `${5 + p * 15}%`;
+          });
+        } catch (e) { console.warn('Header detect falló', e); }
+        let colsToRead, yStart, headerNote;
+        if (headerInfo.found) {
+          colsToRead = headerInfo.cols; yStart = headerInfo.headerBottomY;
+          headerNote = `Encabezados: ${colsToRead.map(c => c.name).join(' · ')}`;
+        } else {
+          colsToRead = OCR_COLS_FALLBACK; yStart = 0;
+          headerNote = 'Sin encabezados → uso posiciones por defecto';
+          showToast('No se detectó encabezado. Usando columnas por defecto. Si sale mal, tocá "Ajustar columnas".', 'warning');
+        }
+        statusText.textContent = headerNote;
+        const colResults = {};
+        const totalCols = colsToRead.length;
+        let colIndex = 0;
+        for (const col of colsToRead) {
+          statusText.textContent = `Leyendo ${col.name} (${colIndex + 1}/${totalCols})...`;
+          const basePct = 25 + (colIndex / totalCols) * 70;
+          percentText.textContent = `${Math.round(basePct)}%`;
+          progressBar.style.width = `${basePct}%`;
+          const lines = await ocrColumn(loaded.canvas, col, yStart, p => {
+            const pct = basePct + (p / totalCols) * 70;
+            percentText.textContent = `${Math.min(99, Math.round(pct))}%`;
+            progressBar.style.width = `${Math.min(99, pct)}%`;
+          });
+          colResults[col.name] = lines;
+          colIndex++;
+        }
+        percentText.textContent = '100%'; progressBar.style.width = '100%';
+        statusText.textContent = 'Lectura completa.';
+        const rawDump = colsToRead.map(c =>
+          `### ${c.name} ###\n` + (colResults[c.name] || []).map(l => l.text).join('\n')
+        ).join('\n\n');
+        document.getElementById('ocr-raw-text').value = rawDump;
+        const codeLines = (colResults['Código'] || []).map(l => ({ text: l.text, y: l.y }));
+        const otherCols = {};
+        for (const c of colsToRead) if (c.name !== 'Código') otherCols[c.name] = colResults[c.name] || [];
+        const rows = alignRowsByY(codeLines, otherCols, 30);
+        const items = rowsToItems(rows);
+        if (items.length === 0) {
+          showToast('No se detectaron filas. Revisá el texto crudo o cargá manual.', 'warning');
+          ocrPendingQueue = [{ id: crypto.randomUUID(), code: '', quantity: 1, pieces: 0, description: '', expiryDate: '', lotNumber: '', leadDays: 7, needsReview: true }];
+        } else {
+          ocrPendingQueue = items;
+          showToast(`Se extrajeron ${items.length} renglones${headerInfo.found ? ' (encabezados detectados)' : ' (por defecto)'}. Revisá las filas ámbar.`, 'success');
+        }
+        renderOcrReviewTable();
+        window.__lastHeaderInfo = headerInfo;
+        window.__lastCanvas = loaded.canvas;
+      } catch (err) {
+        console.error(err);
+        showToast('Error al procesar la imagen. Intentá con foto más nítida y plana.', 'error');
+      } finally {
+        event.target.value = '';
+        setTimeout(() => progressBox.classList.add('hidden'), 1500);
+      }
+    }
+
+    function reparseFromTextarea() {
+      const raw = document.getElementById('ocr-raw-text').value;
+      if (!raw.trim()) { showToast('El texto crudo está vacío.', 'warning'); return; }
+      const parts = raw.split(/^###\s*/m).filter(Boolean);
+      if (parts.length >= 2) {
+        const colResults = {};
+        for (const p of parts) {
+          const nl = p.indexOf('\n'); if (nl < 0) continue;
+          const name = p.slice(0, nl).replace(/###/g, '').trim();
+          const lines = p.slice(nl + 1).split('\n').map(t => t.trim()).filter(Boolean);
+          colResults[name] = lines.map((t, i) => ({ text: t, y: i * 40 }));
+        }
+        const codeLines = colResults['Código'] || [];
+        const otherCols = {};
+        for (const k of Object.keys(colResults)) if (k !== 'Código') otherCols[k] = colResults[k];
+        const rows = alignRowsByY(codeLines, otherCols, 40);
+        ocrPendingQueue = rowsToItems(rows);
+      } else {
+        ocrPendingQueue = parseRemitoLinesLegacy(raw);
+      }
+      renderOcrReviewTable();
+      showToast(`Re-procesado: ${ocrPendingQueue.length} ítems.`, 'info');
+    }
+
+    function parseRemitoLinesLegacy(rawText) {
+      const lines = normalizeCodeChars(rawText).split(/\r?\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+      const out = [];
+      for (const line of lines) {
+        const codeMatch = line.match(/(?<!\d)(\d{4,10})(?!\d)/);
+        if (!codeMatch) continue;
+        const code = codeMatch[1];
+        const rest = line.slice(codeMatch.index + code.length).trim();
+        const nums = [...rest.matchAll(/(\d+(?:[.,]\d+)?)/g)].map(m => parseLocalizedNumber(m[1])).filter(n => n !== null && n > 0);
+        const dateResult = parseDateFromText(line);
+        const lotMatch = rest.match(/(?:lote|lot|lt)\s*[:#\-]?\s*([A-Z0-9][A-Z0-9./\-]{1,})/i);
+        const master = masterItems.find(m => String(m.code).trim() === code);
+        out.push({
+          id: crypto.randomUUID(), code,
+          quantity: nums[0] || 1, pieces: nums[1] || 0,
+          description: master ? master.description : rest.replace(/\d[\d.,]*/g, '').replace(/\s+/g, ' ').trim() || 'Revisar descripción',
+          expiryDate: dateResult ? dateResult.iso : '',
+          lotNumber: lotMatch ? lotMatch[1].toUpperCase() : '',
+          leadDays: 7, needsReview: true
+        });
+      }
+      return out;
+    }
+
+    function openColumnAdjuster() {
+      const src = window.__lastCanvas;
+      if (!src) { showToast('Primero escaneá una imagen para ajustar columnas.', 'warning'); return; }
+      const W = src.width;
+      let currentCols = (window.__lastHeaderInfo && window.__lastHeaderInfo.found)
+        ? window.__lastHeaderInfo.cols.map(c => ({ ...c }))
+        : OCR_COLS_FALLBACK.map(c => ({ ...c }));
+
+      const modal = document.createElement('div');
+      modal.id = 'col-adjuster';
+      modal.className = 'fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3';
+      modal.innerHTML = `
+        <div class="bg-bgCard border border-gray-700 rounded-2xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-5 space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-lg font-extrabold text-white">Ajustar columnas manualmente</h3>
+            <button id="col-adj-close" class="px-3 py-1.5 rounded-lg bg-bgElevated hover:bg-gray-700 text-xs font-bold text-gray-200">Cerrar</button>
+          </div>
+          <p class="text-xs text-gray-400">Movés los sliders hasta que cada línea vertical caiga sobre el borde de la columna. Luego "Re-leer" usa esas posiciones.</p>
+          <div class="relative bg-white rounded-lg overflow-hidden border border-gray-700">
+            <canvas id="col-adj-canvas" class="w-full h-auto block"></canvas>
+          </div>
+          <div id="col-adj-sliders" class="space-y-3"></div>
+          <div class="flex justify-end gap-2">
+            <button id="col-adj-reprocess" class="px-4 py-2 rounded-xl bg-neon text-black font-extrabold text-sm">Re-leer con estas columnas</button>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+
+      const canvas = modal.querySelector('#col-adj-canvas');
+      const slidersBox = modal.querySelector('#col-adj-sliders');
+      const scale = Math.min(1, 900 / W);
+      canvas.width = Math.round(W * scale);
+      canvas.height = Math.round(src.height * scale);
+      const ctx = canvas.getContext('2d');
+
+      function redrawPreview() {
+        ctx.drawImage(src, 0, 0, canvas.width, canvas.height);
+        for (let i = 0; i < currentCols.length; i++) {
+          const c = currentCols[i];
+          const color = ['#ADFF2F','#38bdf8','#a78bfa','#F59E0B','#f472b6','#FF4D4D'][i % 6];
+          ctx.strokeStyle = color; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.moveTo(c.x0 * canvas.width, 0); ctx.lineTo(c.x0 * canvas.width, canvas.height); ctx.stroke();
+          ctx.setLineDash([6, 6]);
+          ctx.beginPath(); ctx.moveTo(c.x1 * canvas.width, 0); ctx.lineTo(c.x1 * canvas.width, canvas.height); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = color; ctx.font = 'bold 14px sans-serif';
+          ctx.fillText(c.name, c.x0 * canvas.width + 4, 18);
+        }
+      }
+      redrawPreview();
+
+      const buildSliders = () => {
+        slidersBox.innerHTML = '';
+        currentCols.forEach((c, i) => {
+          const row = document.createElement('div');
+          row.className = 'bg-bgMain border border-gray-800 rounded-xl p-3 space-y-1.5';
+          row.innerHTML = `
+            <div class="flex items-center justify-between text-xs">
+              <span class="font-bold text-white">${c.name}</span>
+              <span class="font-mono text-gray-400">x0=${c.x0.toFixed(2)} · x1=${c.x1.toFixed(2)}</span>
+            </div>
+            <label class="block text-[11px] text-gray-400">Borde izquierdo (x0)</label>
+            <input type="range" min="0" max="1" step="0.005" value="${c.x0}" class="w-full accent-neon" data-idx="${i}" data-edge="x0" />
+            <label class="block text-[11px] text-gray-400">Borde derecho (x1)</label>
+            <input type="range" min="0" max="1" step="0.005" value="${c.x1}" class="w-full accent-neon" data-idx="${i}" data-edge="x1" />`;
+          row.querySelectorAll('input[type=range]').forEach(inp => {
+            inp.oninput = () => {
+              const idx = Number(inp.dataset.idx), edge = inp.dataset.edge;
+              currentCols[idx][edge] = parseFloat(inp.value);
+              redrawPreview();
+              row.querySelector('span.font-mono').textContent = `x0=${currentCols[idx].x0.toFixed(2)} · x1=${currentCols[idx].x1.toFixed(2)}`;
+            };
+          });
+          slidersBox.appendChild(row);
+        });
+      };
+      buildSliders();
+
+      modal.querySelector('#col-adj-close').onclick = () => modal.remove();
+      modal.querySelector('#col-adj-reprocess').onclick = async () => {
+        modal.remove();
+        const progressBox = document.getElementById('ocr-progress-box');
+        const statusText = document.getElementById('ocr-status-text');
+        const percentText = document.getElementById('ocr-percent-text');
+        const progressBar = document.getElementById('ocr-progress-bar');
+        progressBox.classList.remove('hidden');
+        statusText.textContent = 'Re-leyendo con columnas ajustadas...';
+        try {
+          const colResults = {};
+          const totalCols = currentCols.length;
+          let colIndex = 0;
+          for (const col of currentCols) {
+            statusText.textContent = `Leyendo ${col.name} (${colIndex + 1}/${totalCols})...`;
+            const basePct = (colIndex / totalCols) * 100;
+            percentText.textContent = `${Math.round(basePct)}%`;
+            progressBar.style.width = `${basePct}%`;
+            const lines = await ocrColumn(src, col, 0, p => {
+              const pct = basePct + (p / totalCols) * 100;
+              percentText.textContent = `${Math.min(99, Math.round(pct))}%`;
+              progressBar.style.width = `${Math.min(99, pct)}%`;
+            });
+            colResults[col.name] = lines;
+            colIndex++;
+          }
+          percentText.textContent = '100%'; progressBar.style.width = '100%';
+          statusText.textContent = 'Lectura completa (ajustada).';
+          const rawDump = currentCols.map(c =>
+            `### ${c.name} ###\n` + (colResults[c.name] || []).map(l => l.text).join('\n')
+          ).join('\n\n');
+          document.getElementById('ocr-raw-text').value = rawDump;
+          const codeLines = (colResults['Código'] || []).map(l => ({ text: l.text, y: l.y }));
+          const otherCols = {};
+          for (const c of currentCols) if (c.name !== 'Código') otherCols[c.name] = colResults[c.name] || [];
+          const rows = alignRowsByY(codeLines, otherCols, 30);
+          const items = rowsToItems(rows);
+          ocrPendingQueue = items.length > 0 ? items : [{ id: crypto.randomUUID(), code: '', quantity: 1, pieces: 0, description: '', expiryDate: '', lotNumber: '', leadDays: 7, needsReview: true }];
+          renderOcrReviewTable();
+          showToast(`Re-leído: ${ocrPendingQueue.length} ítems con columnas ajustadas.`, 'success');
+          window.__lastHeaderInfo = { found: true, cols: currentCols, headerBottomY: 0 };
+        } catch (err) {
+          console.error(err); showToast('Error al re-leer con columnas ajustadas.', 'error');
+        } finally {
+          setTimeout(() => progressBox.classList.add('hidden'), 1500);
+        }
+      };
+    }
+
+    function renderOcrReviewTable() {
+      const section = document.getElementById('ocr-review-section');
+      const tbody = document.getElementById('ocr-review-tbody');
+      const countBadge = document.getElementById('ocr-extracted-count');
+      const navBadge = document.getElementById('badge-ocr-queue');
+      if (ocrPendingQueue.length === 0) { section.classList.add('hidden'); navBadge.classList.add('hidden'); return; }
+      section.classList.remove('hidden');
+      countBadge.textContent = ocrPendingQueue.length;
+      navBadge.textContent = ocrPendingQueue.length;
+      navBadge.classList.remove('hidden');
+      tbody.innerHTML = ocrPendingQueue.map((row, idx) => {
+        const rowClass = row.needsReview ? 'row-review' : 'row-ok';
+        const statusBadge = row.needsReview ? `<span class="chip chip-amber">Revisar</span>` : `<span class="chip chip-green">OK</span>`;
+        return `<tr class="${rowClass}">
+          <td class="py-2 px-3 whitespace-nowrap">${statusBadge}</td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(row.code)}" onchange="updateOcrRow(${idx}, 'code', this.value)" class="w-24 bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white" /></td>
+          <td class="py-2 px-3"><input type="number" step="0.01" value="${row.quantity ?? 1}" onchange="updateOcrRow(${idx}, 'quantity', parseFloat(this.value) || 0)" class="w-20 bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white text-right" /></td>
+          <td class="py-2 px-3"><input type="number" step="0.01" min="0" value="${row.pieces ?? 0}" onchange="updateOcrRow(${idx}, 'pieces', parseFloat(this.value) || 0)" class="w-20 bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white text-right" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(row.description)}" onchange="updateOcrRow(${idx}, 'description', this.value)" class="w-full min-w-[200px] bg-bgMain border border-gray-700 rounded-lg px-2.5 py-1.5 text-xs text-white" /></td>
+          <td class="py-2 px-3"><input type="date" value="${row.expiryDate || ''}" onchange="updateOcrRow(${idx}, 'expiryDate', this.value)" class="bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white" /></td>
+          <td class="py-2 px-3"><input type="text" value="${escapeHtml(row.lotNumber || '')}" placeholder="N° de lote" onchange="updateOcrRow(${idx}, 'lotNumber', this.value)" class="w-32 bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs text-white" /></td>
+          <td class="py-2 px-3 text-right"><button onclick="removeOcrRow(${idx})" class="p-1.5 rounded-lg bg-bgElevated hover:bg-coralCritical text-gray-300 text-xs font-bold">X</button></td>
+        </tr>`;
+      }).join('');
+    }
+
+    function updateOcrRow(index, field, value) {
+      if (!ocrPendingQueue[index]) return;
+      ocrPendingQueue[index][field] = value;
+      if (field === 'code') {
+        const master = masterItems.find(m => String(m.code).trim() === String(value).trim());
+        if (master && (!String(ocrPendingQueue[index].description || '').trim() || ocrPendingQueue[index].description === 'Revisar descripción')) {
+          ocrPendingQueue[index].description = master.description;
+        }
+      }
+      ocrPendingQueue[index].needsReview =
+        !String(ocrPendingQueue[index].code || '').trim() ||
+        !String(ocrPendingQueue[index].description || '').trim() ||
+        ocrPendingQueue[index].description === 'Revisar descripción' ||
+        !(Number(ocrPendingQueue[index].quantity) > 0) ||
+        !String(ocrPendingQueue[index].lotNumber || '').trim() ||
+        !String(ocrPendingQueue[index].expiryDate || '').trim();
+      renderOcrReviewTable();
+    }
+
+    function addEmptyOcrRow() {
+      ocrPendingQueue.push({ id: crypto.randomUUID(), code: '', quantity: 1, pieces: 0, description: '', expiryDate: '', lotNumber: '', leadDays: 7, needsReview: true });
+      renderOcrReviewTable();
+    }
+    function removeOcrRow(index) { ocrPendingQueue.splice(index, 1); renderOcrReviewTable(); }
+    function clearOcrQueue() { ocrPendingQueue = []; renderOcrReviewTable(); }
+
+    function confirmOcrToStock() {
+      const valid = ocrPendingQueue.filter(r =>
+        String(r.code).trim() && String(r.description).trim() &&
+        Number(r.quantity) > 0 && String(r.lotNumber || '').trim() && r.expiryDate
+      );
+      if (valid.length === 0) { showToast('Completá código, cantidad, descripción, vencimiento y lote en al menos un renglón.', 'warning'); return; }
+      valid.forEach(r => {
+        stockItems.push({
+          id: crypto.randomUUID(), code: String(r.code).trim(), description: String(r.description).trim(),
+          quantity: Number(r.quantity), pieces: Number(r.pieces) || 0,
+          lotNumber: String(r.lotNumber).trim(), expiryDate: r.expiryDate, leadDays: Number(r.leadDays) || 7
+        });
+      });
+      const skipped = ocrPendingQueue.length - valid.length;
+      saveState(); ocrPendingQueue = []; renderOcrReviewTable();
+      switchTab('dashboard');
+      showToast(`Se ingresaron ${valid.length} lotes.${skipped ? ` (${skipped} descartados)` : ''}`, 'success');
+      triggerImmediateAlertCheck(false);
+    }
+
+    function autofillManualFromMaster() {
+      const code = document.getElementById('man-code').value.trim();
+      const master = masterItems.find(m => String(m.code).trim() === code);
+      if (master) document.getElementById('man-desc').value = master.description;
+    }
+
+    function handleManualAdd(e) {
+      e.preventDefault();
+      const code = document.getElementById('man-code').value.trim();
+      const description = document.getElementById('man-desc').value.trim();
+      const quantity = parseFloat(document.getElementById('man-qty').value);
+      const expiryDate = document.getElementById('man-expiry').value;
+      const leadDays = parseInt(document.getElementById('man-lead').value) || 7;
+      if (!code || !description || isNaN(quantity) || quantity <= 0 || !expiryDate) {
+        showToast('Completá todos los campos obligatorios.', 'warning');
+        return;
+      }
+      stockItems.push({ id: crypto.randomUUID(), code, description, quantity, pieces: 0, lotNumber: '', expiryDate, leadDays });
+      saveState();
+      e.target.reset();
+      document.getElementById('man-lead').value = '7';
+      document.getElementById('man-expiry').value = getOffsetDateStr(7);
+      renderDashboard();
+      showToast(`Lote #${code} agregado correctamente.`, 'success');
+      triggerImmediateAlertCheck(false);
+    }
+
+    // =========================================================================
+    // MAESTRO Y CONCILIACIÓN
+    // =========================================================================
+    function togglePasteMaster() { document.getElementById('paste-master-box').classList.toggle('hidden'); }
+
+    function processPastedMaster() {
+      const text = document.getElementById('paste-master-textarea').value.trim();
+      if (!text) return;
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      const parsed = [];
+      lines.forEach(line => {
+        const parts = line.split(/[;\t,]/).map(p => p.trim());
+        if (parts.length >= 2 && parts[0]) {
+          parsed.push({ code: parts[0], description: parts[1], theoreticalQty: parseLocalizedNumber(parts[2] || '0') || 0 });
+        }
+      });
+      if (parsed.length === 0) { showToast('Formato: Código;Descripción;StockTeórico', 'warning'); return; }
+      masterItems = parsed; saveState(); togglePasteMaster(); renderReconciliation();
+      showToast(`Maestro actualizado con ${parsed.length} artículos.`, 'success');
+    }
+
+    function importMasterFile(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const sheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+          const parsed = [];
+          rows.forEach((r, idx) => {
+            if (!r || r.length < 2) return;
+            const code = String(r[0] || '').trim();
+            const desc = String(r[1] || '').trim();
+            if (idx === 0 && /c[oó]digo|plu|sku/i.test(code)) return;
+            if (!code || !desc) return;
+            const qty = parseLocalizedNumber(String(r[2] ?? '0')) || 0;
+            parsed.push({ code, description: desc, theoreticalQty: qty });
+          });
+          if (parsed.length === 0) { showToast('El archivo no tiene filas válidas (A:Código, B:Descripción, C:Stock).', 'warning'); return; }
+          masterItems = parsed; saveState(); renderReconciliation();
+          showToast(`Se importaron ${parsed.length} productos al Maestro.`, 'success');
+        } catch (err) {
+          console.error(err); showToast('Error al leer el archivo.', 'error');
+        } finally { event.target.value = ''; }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function renderReconciliation() {
+      const rows = getReconciliationSummary();
+      const tbody = document.getElementById('reconcile-table-body');
+      if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-gray-400 text-sm">No hay datos en el Maestro ni en el Inventario.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(r => {
+        let diffClass = 'text-neon';
+        let statusBadge = `<span class="chip chip-green">Conciliado OK</span>`;
+        if (!r.inMaster) { diffClass = 'text-amberAlert'; statusBadge = `<span class="chip chip-amber">No está en Maestro</span>`; }
+        else if (r.diff < 0) { diffClass = 'text-coralCritical'; statusBadge = `<span class="chip chip-red">Faltante (${r.diff})</span>`; }
+        else if (r.diff > 0) { diffClass = 'text-amberAlert'; statusBadge = `<span class="chip chip-amber">Sobrante (+${r.diff})</span>`; }
+        const diffText = r.diff > 0 ? `+${r.diff}` : `${r.diff}`;
+        return `<tr class="hover:bg-bgElevated/50 transition">
+          <td class="py-3 px-3.5 font-mono font-bold text-white">${escapeHtml(r.code)}</td>
+          <td class="py-3 px-3.5 text-gray-200">${escapeHtml(r.description)}</td>
+          <td class="py-3 px-3.5 text-right text-gray-300 font-semibold">${r.theoreticalQty}</td>
+          <td class="py-3 px-3.5 text-right text-white font-extrabold">${r.realQty}</td>
+          <td class="py-3 px-3.5 text-right font-extrabold ${diffClass}">${diffText}</td>
+          <td class="py-3 px-3.5">${statusBadge}</td>
+        </tr>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // NOTIFICACIONES
+    // =========================================================================
+    function updateNotificationStatusUI() {
+      const el = document.getElementById('notif-permission-status');
+      if (!('Notification' in window)) { el.textContent = 'No soportado'; el.className = 'text-xs font-bold text-coralCritical'; return; }
+      const perm = Notification.permission;
+      if (perm === 'granted') { el.textContent = 'Estado: ACTIVADO'; el.className = 'text-xs font-extrabold text-neon'; }
+      else if (perm === 'denied') { el.textContent = 'Estado: Bloqueado'; el.className = 'text-xs font-extrabold text-coralCritical'; }
+      else { el.textContent = 'Estado: Pendiente'; el.className = 'text-xs font-extrabold text-amberAlert'; }
+    }
+
+    async function requestNotificationPermission() {
+      if (!('Notification' in window)) { showToast('Navegador sin notificaciones nativas. Usá .ics.', 'warning'); return; }
+      const permission = await Notification.requestPermission();
+      updateNotificationStatusUI();
+      if (permission === 'granted') { showToast('Notificaciones activadas.', 'success'); triggerImmediateAlertCheck(true); }
+      else showToast('Permiso no concedido.', 'warning');
+    }
+
+    function playAlertChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        const ctx = new AudioCtx();
+        const now = ctx.currentTime;
+        [880, 1174.66].forEach((freq, i) => {
+          const osc = ctx.createOscillator(); const gain = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(freq, now + i * 0.16);
+          gain.gain.setValueAtTime(0.001, now + i * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.16 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.16 + 0.35);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + i * 0.16); osc.stop(now + i * 0.16 + 0.38);
+        });
+      } catch (e) {}
+    }
+
+    function showSystemNotification(title, options) {
+      try {
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+          navigator.serviceWorker.ready.then(reg => reg.showNotification(title, options)).catch(() => {}); return;
+        }
+        new Notification(title, options);
+      } catch (e) {}
+    }
+
+    function triggerImmediateAlertCheck(forceManualTest = false) {
+      const enriched = stockItems.map(i => ({ ...i, status: getItemStatus(i) }));
+      const critical = enriched.filter(i => i.status.key === 'EXPIRED' || i.status.key === 'UPCOMING');
+      if (critical.length === 0) {
+        if (forceManualTest) { playAlertChime(); showToast('Prueba OK: sin vencimientos críticos hoy.', 'success'); }
+        return;
+      }
+      if (forceManualTest) playAlertChime();
+      const dueTodayList = critical.filter(i => i.status.daysLeft === 0);
+      const expiredCount = critical.filter(i => i.status.key === 'EXPIRED').length;
+      const upcomingCount = critical.filter(i => i.status.key === 'UPCOMING').length;
+      const topExamples = dueTodayList.length > 0
+        ? dueTodayList.slice(0, 3).map(i => `Se vence hoy este código: ${i.code} (${i.description})`).join(' · ')
+        : critical.slice(0, 3).map(i => `#${i.code} ${i.description} (${i.status.label})`).join(' · ');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        showSystemNotification(`Alerta: ${expiredCount} vencidos, ${upcomingCount} próximos`, { body: topExamples, tag: 'control-frescos-vencimientos' });
+      }
+      if (forceManualTest) showToast(`Alerta: ${expiredCount} vencidos y ${upcomingCount} próximos.`, 'warning');
+    }
+
+    function downloadICS() {
+      if (stockItems.length === 0) { showToast('No hay productos cargados.', 'warning'); return; }
+      const nowStamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+      let icsLines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Control Frescos PRO//Vencimientos Stock//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+      stockItems.forEach(item => {
+        if (!item.expiryDate) return;
+        const expClean = item.expiryDate.replace(/-/g, '');
+        const leadDays = Number(item.leadDays) || 7;
+        const [y, m, d] = item.expiryDate.split('-').map(Number);
+        const warnDate = new Date(y, m - 1, d); warnDate.setDate(warnDate.getDate() - leadDays);
+        const todayMid = new Date(); todayMid.setHours(0, 0, 0, 0);
+        const expMid = new Date(y, m - 1, d);
+        let skipWarn = false;
+        if (warnDate <= todayMid) {
+          warnDate.setTime(todayMid.getTime()); warnDate.setDate(warnDate.getDate() + 1);
+          if (warnDate >= expMid) skipWarn = true;
+        }
+        const warnClean = `${warnDate.getFullYear()}${String(warnDate.getMonth() + 1).padStart(2, '0')}${String(warnDate.getDate()).padStart(2, '0')}`;
+        icsLines.push('BEGIN:VEVENT', `UID:exp-${item.id}@controlfrescos.local`, `DTSTAMP:${nowStamp}`,
+          `DTSTART:${expClean}T080000`, `DTEND:${expClean}T083000`,
+          `SUMMARY:VENCE HOY: [${item.code}] ${escapeICS(item.description)} (Cant: ${item.quantity})${escapeICS(lotText(item))}`,
+          `DESCRIPTION:Código: ${item.code} | Producto: ${escapeICS(item.description)} | Cantidad: ${item.quantity}${escapeICS(lotText(item))}`,
+          'BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:Vence hoy ${escapeICS(item.description)}${escapeICS(lotText(item))}`, 'END:VALARM', 'END:VEVENT');
+        if (!skipWarn) icsLines.push('BEGIN:VEVENT', `UID:warn-${item.id}@controlfrescos.local`, `DTSTAMP:${nowStamp}`,
+          `DTSTART:${warnClean}T080000`, `DTEND:${warnClean}T083000`,
+          `SUMMARY:AVISO (${leadDays}d antes): [${item.code}] ${escapeICS(item.description)}${escapeICS(lotText(item))}`,
+          `DESCRIPTION:Faltan ${leadDays} días (${formatDateAR(item.expiryDate)}). Cant: ${item.quantity}${escapeICS(lotText(item))}`,
+          'BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', `DESCRIPTION:Próximo a vencer: ${escapeICS(item.description)}${escapeICS(lotText(item))}`, 'END:VALARM', 'END:VEVENT');
+      });
+      icsLines.push('END:VCALENDAR');
+      const blob = new Blob([icsLines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `Alertas_Vencimientos_${getOffsetDateStr(0)}.ics`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('Archivo .ics descargado. Abrilo para agendar alarmas.', 'success');
+    }
+
+    function lotText(item, sep = ' | ') {
+      const l = String((item && item.lotNumber) || '').trim();
+      return l ? `${sep}Lote: ${l}` : '';
+    }
+    function escapeICS(str) { return String(str || '').replace(/,/g, '\\,').replace(/;/g, '\\;').replace(/\n/g, ' '); }
+
+    function buildExportRows() {
+      const reconcileMap = new Map(getReconciliationSummary().map(r => [r.code, r]));
+      return stockItems.map(item => {
+        const st = getItemStatus(item);
+        const rec = reconcileMap.get(String(item.code).trim());
+        return {
+          Estado_Alerta: st.key === 'EXPIRED' ? 'VENCIDO / HOY' : st.key === 'UPCOMING' ? 'ALERTA PRÓXIMA' : 'OK',
+          Detalle_Dias: st.label, Codigo_Interno: item.code, Cantidad_Lote: Number(item.quantity),
+          Piezas: Number(item.pieces) || 0, Descripcion: item.description, Fecha_Vencimiento: item.expiryDate,
+          Lote: item.lotNumber || '', Dias_Aviso_Config: Number(item.leadDays),
+          Stock_Teorico_Maestro: rec ? rec.theoreticalQty : 0, Diferencia_Total_Codigo: rec ? rec.diff : 0
+        };
+      });
+    }
+
+    function exportToExcel() {
+      const rows = buildExportRows();
+      if (rows.length === 0) { showToast('No hay stock para exportar.', 'warning'); return; }
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Stock_y_Alertas');
+      XLSX.writeFile(wb, `Control_Stock_Alertas_${getOffsetDateStr(0)}.xlsx`);
+      showToast('Excel (.xlsx) descargado.', 'success');
+    }
+
+    function exportToCSV() {
+      const rows = buildExportRows();
+      if (rows.length === 0) { showToast('No hay stock para exportar.', 'warning'); return; }
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const csv = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `Control_Stock_Sheets_${getOffsetDateStr(0)}.csv`; a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV listo para Google Sheets / Excel.', 'success');
+    }
+
+    function buildSummaryText() {
+      const enriched = stockItems.map(i => ({ ...i, status: getItemStatus(i) })).sort((a, b) => a.status.daysLeft - b.status.daysLeft);
+      const dueToday = enriched.filter(i => i.status.daysLeft === 0);
+      const pastExpired = enriched.filter(i => i.status.daysLeft < 0);
+      const expired = enriched.filter(i => i.status.key === 'EXPIRED');
+      const upcoming = enriched.filter(i => i.status.key === 'UPCOMING');
+      let text = `REPORTE DE VENCIMIENTOS (${formatDateAR(getOffsetDateStr(0))})\n====================================\n`;
+      if (dueToday.length > 0) {
+        text += `\n[VENCE HOY]\n`;
+        dueToday.forEach(i => {
+          text += `• Se vence hoy este código: #${i.code} (${i.description}) | Cant: ${i.quantity}${i.pieces ? ` | Pzas: ${i.pieces}` : ''}${lotText(i)} | Vence: ${formatDateAR(i.expiryDate)}\n`;
+        });
+      }
+      if (pastExpired.length > 0) {
+        text += `\n[VENCIDOS ANTERIORES]\n`;
+        pastExpired.forEach(i => {
+          text += `• #${i.code} | ${i.description} | Cant: ${i.quantity}${i.pieces ? ` | Pzas: ${i.pieces}` : ''}${lotText(i)} | ${i.status.label} (${formatDateAR(i.expiryDate)})\n`;
+        });
+      }
+      if (upcoming.length > 0) {
+        text += `\n[PRÓXIMOS A VENCER]\n`;
+        upcoming.forEach(i => {
+          text += `• #${i.code} | ${i.description} | Cant: ${i.quantity}${i.pieces ? ` | Pzas: ${i.pieces}` : ''}${lotText(i)} | ${i.status.label} (${formatDateAR(i.expiryDate)})\n`;
+        });
+      }
+      if (expired.length === 0 && upcoming.length === 0) text += `\nSin productos vencidos ni próximos a vencer hoy.\n`;
+      return text;
+    }
+
+    function copyAlertsSummary() {
+      const text = buildSummaryText();
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      showToast('Resumen copiado.', 'success');
+    }
+
+    async function shareAlertsNative() {
+      const text = buildSummaryText();
+      if (navigator.share) { try { await navigator.share({ title: 'Alertas de Vencimiento Stock', text }); } catch (e) {} }
+      else copyAlertsSummary();
+    }
+
+    function saveWhatsAppPhone() {
+      const el = document.getElementById('whatsapp-phone-input');
+      if (!el) return;
+      const digits = el.value.replace(/\D/g, '');
+      localStorage.setItem(STORAGE_KEYS.WHATSAPP_PHONE, digits);
+    }
+
+    function buildWhatsAppMessage() {
+      const dueToday = stockItems.map(i => ({ ...i, status: getItemStatus(i) })).filter(i => i.status.daysLeft === 0);
+      let msg = buildSummaryText();
+      if (dueToday.length > 0) {
+        const hoyLineas = dueToday.map(i => `Se vence hoy este código: ${i.code} - ${i.description}${lotText(i)}`).join('\n');
+        msg = `${hoyLineas}\n\n${msg}`;
+      }
+      return { msg, dueToday };
+    }
+
+    function openWhatsAppAlerts() {
+      const { msg, dueToday } = buildWhatsAppMessage();
+      const rawPhone = (document.getElementById('whatsapp-phone-input')?.value || localStorage.getItem(STORAGE_KEYS.WHATSAPP_PHONE) || '').replace(/\D/g, '');
+      const encoded = encodeURIComponent(msg);
+      const url = rawPhone ? `https://wa.me/${rawPhone}?text=${encoded}` : `https://api.whatsapp.com/send?text=${encoded}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      showToast(dueToday.length > 0 ? `WhatsApp listo con ${dueToday.length} código(s) que vencen hoy.` : 'WhatsApp listo con el reporte.', 'success');
+    }
+
+    // =========================================================================
+    // CALLMEBOT — AUTO-ENVÍO POR WHATSAPP (gratis, solo a tu número)
+    // =========================================================================
+    function saveCallMeBot() {
+      const phone = (document.getElementById('cmb-phone-input')?.value || '').replace(/\D/g, '');
+      const apikey = (document.getElementById('cmb-apikey-input')?.value || '').trim();
+      const auto = document.getElementById('cmb-auto-toggle')?.checked ? '1' : '0';
+      localStorage.setItem(STORAGE_KEYS_CMB.PHONE, phone);
+      localStorage.setItem(STORAGE_KEYS_CMB.APIKEY, apikey);
+      localStorage.setItem(STORAGE_KEYS_CMB.AUTO, auto);
+    }
+
+    function loadCallMeBot() {
+      const phone = localStorage.getItem(STORAGE_KEYS_CMB.PHONE) || '';
+      const apikey = localStorage.getItem(STORAGE_KEYS_CMB.APIKEY) || '';
+      const auto = localStorage.getItem(STORAGE_KEYS_CMB.AUTO) === '1';
+      if (document.getElementById('cmb-phone-input')) document.getElementById('cmb-phone-input').value = phone;
+      if (document.getElementById('cmb-apikey-input')) document.getElementById('cmb-apikey-input').value = apikey;
+      if (document.getElementById('cmb-auto-toggle')) document.getElementById('cmb-auto-toggle').checked = auto;
+    }
+
+    function toggleCallMeBotHelp() {
+      document.getElementById('cmb-help').classList.toggle('hidden');
+    }
+
+    async function sendCallMeBot(text) {
+      const phone = (localStorage.getItem(STORAGE_KEYS_CMB.PHONE) || '').replace(/\D/g, '');
+      const apikey = localStorage.getItem(STORAGE_KEYS_CMB.APIKEY) || '';
+      if (!phone || !apikey) {
+        showToast('Configurá número y API key de CallMeBot primero.', 'warning');
+        return false;
+      }
+      const url = `https://api.callmebot.com/whatsapp.php?phone=${encodeURIComponent(phone)}&text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(apikey)}`;
+      try {
+        await fetch(url, { method: 'GET', mode: 'no-cors' });
+        localStorage.setItem(STORAGE_KEYS_CMB.LAST_SENT, getOffsetDateStr(0));
+        return true;
+      } catch (err) {
+        console.error('CallMeBot error:', err);
+        return false;
+      }
+    }
+
+    async function sendCallMeBotNow() {
+      const { msg, dueToday } = buildWhatsAppMessage();
+      if (!msg || msg.length < 10) { showToast('No hay nada para enviar.', 'info'); return; }
+      const ok = await sendCallMeBot(msg);
+      if (ok) showToast(`CallMeBot: mensaje enviado (${dueToday.length} vencen hoy).`, 'success');
+      else showToast('No se pudo enviar por CallMeBot. Verificá número y API key.', 'error');
+    }
+
+    async function maybeAutoSendCallMeBot() {
+      const auto = localStorage.getItem(STORAGE_KEYS_CMB.AUTO) === '1';
+      if (!auto) return;
+      const last = localStorage.getItem(STORAGE_KEYS_CMB.LAST_SENT);
+      const today = getOffsetDateStr(0);
+      if (last === today) return;
+      const critical = stockItems.map(i => ({ ...i, status: getItemStatus(i) }))
+        .filter(i => i.status.key === 'EXPIRED' || i.status.key === 'UPCOMING');
+      if (critical.length === 0) return;
+      const { msg } = buildWhatsAppMessage();
+      const ok = await sendCallMeBot(msg);
+      if (ok) showToast(`CallMeBot auto: enviado (${critical.length} productos críticos).`, 'success');
+    }
+
+    function toggleAppsScriptHelp() { document.getElementById('apps-script-help').classList.toggle('hidden'); }
+    function saveWebhookUrl() {
+      const url = document.getElementById('webhook-url-input').value.trim();
+      localStorage.setItem(STORAGE_KEYS.WEBHOOK, url);
+      showToast('URL de Webhook guardada.', 'success');
+    }
+
+    async function sendToWebhook() {
+      const url = document.getElementById('webhook-url-input').value.trim();
+      if (!url) { showToast('Pegá primero la URL del Web App.', 'warning'); return; }
+      saveWebhookUrl();
+      const items = stockItems.map(i => {
+        const st = getItemStatus(i);
+        return { statusLabel: st.label, code: i.code, quantity: i.quantity, pieces: i.pieces || 0,
+          description: i.description, expiryDate: i.expiryDate, lotNumber: i.lotNumber || '', daysLeft: st.daysLeft };
+      });
+      const criticalCount = items.filter(i => i.daysLeft <= 7).length;
+      const payload = { timestamp: new Date().toLocaleString('es-AR'), channels: ['email', 'whatsapp'], criticalCount, summaryText: buildSummaryText(), items };
+      try {
+        await fetch(url, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        showToast('Reporte enviado.', 'success');
+      } catch (err) { console.error(err); showToast('No se pudo conectar con la URL.', 'error'); }
+    }
+
+    // =========================================================================
+    // UTILIDADES Y ARRANQUE
+    // =========================================================================
+    function loadDemoDataConfirm() {
+      openConfirmModal('Restaurar ejemplos', 'Se cargarán los productos de demostración con vencimientos cercanos. ¿Continuar?', () => {
+        const seed = getSeedData();
+        stockItems = seed.stock; masterItems = seed.master; saveState();
+        renderDashboard(); renderReconciliation();
+        showToast('Datos de ejemplo restaurados.', 'success');
+      });
+    }
+
+    function clearAllDataConfirm() {
+      openConfirmModal('Vaciar todo', 'Se eliminarán todos los lotes y el Maestro. No se puede deshacer.', () => {
+        stockItems = []; masterItems = []; saveState();
+        renderDashboard(); renderReconciliation();
+        showToast('Inventario y maestro vaciados.', 'info');
+      });
+    }
+
+    function formatDateAR(isoDate) {
+      if (!isoDate) return '-';
+      const [y, m, d] = isoDate.split('-');
+      return `${d}/${m}/${y}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      loadCallMeBot();
+      document.getElementById('man-expiry').value = getOffsetDateStr(7);
+      renderDashboard();
+      renderReconciliation();
+      updateNotificationStatusUI();
+
+      const todayKey = getOffsetDateStr(0);
+      if (localStorage.getItem(STORAGE_KEYS.NOTIFIED_TODAY) !== todayKey) {
+        localStorage.setItem(STORAGE_KEYS.NOTIFIED_TODAY, todayKey);
+        setTimeout(() => triggerImmediateAlertCheck(false), 1200);
+      }
+      setTimeout(() => maybeAutoSendCallMeBot(), 2500);
+    });
+  </script>
+  <script>
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+  </script>
+
+  <script>
+    // Soporte nativo para abrir enlaces externos (WhatsApp) y descargas Blob en Android WebView / Capacitor
+    (function() {
+      const origOpen = window.open;
+      window.open = function(url, target, features) {
+        if (url && (url.startsWith('https://wa.me') || url.startsWith('https://api.whatsapp.com'))) {
+          window.location.href = url;
+          return null;
+        }
+        return origOpen ? origOpen.call(window, url, target, features) : null;
+      };
+    })();
+  </script>
+</body>
+</html>
