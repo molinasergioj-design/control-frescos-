@@ -755,6 +755,7 @@
       try {
         localStorage.setItem(STORAGE_KEYS.STOCK, JSON.stringify(stockItems));
         localStorage.setItem(STORAGE_KEYS.MASTER, JSON.stringify(masterItems));
+        queueNativeAlerts();
       } catch (e) {
         console.warn('No se pudo guardar el estado:', e);
       }
@@ -1217,7 +1218,7 @@
           .replace(/\s+/g, ' ').trim();
         const masterMatch = masterItems.find(m => String(m.code).trim() === r.code);
         if (masterMatch) description = masterMatch.description;
-        const needsReview = !description || description.length < 3 || !(quantity > 0) || /revisar/i.test(description);
+        const needsReview = !/\d/.test(cantText) || !description || description.length < 3 || !(quantity > 0) || /revisar/i.test(description);
         items.push({ id: crypto.randomUUID(), code: r.code,
           quantity: quantity > 0 ? quantity : 1, pieces: pieces || 0,
           description: description || 'Revisar descripción',
@@ -1235,6 +1236,7 @@
       const positionedWords = words.map(word => ({
         text: String(word.text || '').trim(),
         x0: word.bbox.x0, x1: word.bbox.x1, y0: word.bbox.y0, y1: word.bbox.y1,
+        symbols: word.symbols,
         cx: (word.bbox.x0 + word.bbox.x1) / 2,
         cy: (word.bbox.y0 + word.bbox.y1) / 2
       })).filter(word => word.text);
@@ -1300,6 +1302,7 @@
       return codeAnchors.map((anchor, rowIndex) => {
         const rowWords = bestAssignment[rowIndex].sort((a, b) => a.x0 - b.x0);
         const numbers = [];
+        const numberBoxes = [];
         let attachedDescription = '';
         let index = 0;
         while (index < rowWords.length && numbers.length < 2) {
@@ -1307,11 +1310,18 @@
           const value = token.replace(/[Oo]/g, '0');
           if (/^\d[\d.,]*$/.test(value)) {
             numbers.push(value);
+            numberBoxes.push({ x0: rowWords[index].x0, x1: rowWords[index].x1 });
             index++;
             continue;
           }
           const split = numbers.length > 0 ? splitNumericPrefixFromWord(token) : null;
           if (split) {
+            const word = rowWords[index];
+            const n = split.number.length;
+            const before = word.symbols?.[n - 1]?.bbox, after = word.symbols?.[n]?.bbox;
+            const cut = before && after ? (before.x1 + after.x0) / 2
+              : word.x0 + (word.x1 - word.x0) * n / token.length;
+            numberBoxes.push({ x0: word.x0, x1: cut });
             numbers.push(split.number);
             attachedDescription = split.description;
             index++;
@@ -1320,16 +1330,16 @@
         }
         const descriptionWithMetadata = [attachedDescription, ...rowWords.slice(index).map(word => word.text)].filter(Boolean).join(' ')
           .replace(/[_|~=]+/g, ' ').replace(/\s+/g, ' ').trim();
-        const dateMatch = descriptionWithMetadata.match(/\b\d{1,2}[\/.\-](?:\d{1,2}[\/.\-]\d{2,4}|20\d\d)\b/);
-        const expiryDate = dateMatch ? dateMatch[0] : '';
-        const description = dateMatch
-          ? descriptionWithMetadata.slice(0, dateMatch.index).trim()
-          : descriptionWithMetadata;
-        const lotNumber = dateMatch
-          ? descriptionWithMetadata.slice(dateMatch.index + dateMatch[0].length).trim()
-          : '';
+        const { description, expiryDate, lotNumber } = splitDetail(descriptionWithMetadata);
         return {
           y: anchor.cy,
+          layout: {
+            x: anchor.cx, y: anchor.cy, slope: bestSlope,
+            height: Math.max(12, Math.min(typicalHeight * 1.6, typicalGap * 0.95)),
+            code: { x0: anchor.x0, x1: anchor.x1 },
+            numbers: numberBoxes,
+            detailX0: attachedDescription ? numberBoxes[1].x1 : (rowWords[index]?.x0 ?? null)
+          },
           code: fixCodeToken(anchor.text),
           cells: {
             'Cantidad': numbers[0] || '',
@@ -1340,6 +1350,105 @@
           }
         };
       }).filter(row => row.code.length >= 3);
+    }
+
+    function splitDetail(text) {
+      // El OCR suele leer la G de los gramajes como 6 al final: "2006" -> "200G".
+      text = text.replace(/\b([1-9](?:00|25|50)|[1-9]\d(?:00|50))6(?=$|\s+\d{1,2}[\/.\-]\d)/, '$1G');
+      const dateMatch = text.match(/\b\d{1,2}[\/.\-](?:\d{1,2}[\/.\-]\d{2,4}|20\d\d)\b/);
+      if (!dateMatch) return { description: text, expiryDate: '', lotNumber: '' };
+      return {
+        description: text.slice(0, dateMatch.index).trim(),
+        expiryDate: dateMatch[0],
+        lotNumber: text.slice(dateMatch.index + dateMatch[0].length).trim()
+      };
+    }
+
+    // Segunda lectura: celda por celda. Código, cantidad y piezas SOLO números;
+    // detalle letras y números, empezando donde termina la columna Piezas.
+    async function rereadCells(canvas, rows, progressCb) {
+      const median = list => list.length ? list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)] : null;
+      const full = rows.filter(r => r.layout.numbers.length === 2);
+      const medianBox = i => full.length ? {
+        x0: median(full.map(r => r.layout.numbers[i].x0)),
+        x1: median(full.map(r => r.layout.numbers[i].x1))
+      } : null;
+      const cant = medianBox(0), pieces = medianBox(1);
+      // En una boleta la descripción arranca siempre en el mismo lugar: ese es el límite con Piezas.
+      const boundary = median(full.filter(r => r.layout.detailX0 !== null)
+        .map(r => (r.layout.numbers[1].x1 + r.layout.detailX0) / 2));
+      const detailStart = median(rows.map(r => r.layout.detailX0).filter(x => x !== null));
+      const boxes = rows.map(r => {
+        const own = r.layout.numbers.length === 2;
+        const c = own ? r.layout.numbers[0] : cant;
+        const p = own ? r.layout.numbers[1] : pieces;
+        const pad = r.layout.height * 0.25;
+        const left = own ? p.x1 + 1 : (boundary ?? p?.x1 ?? r.layout.detailX0 ?? detailStart);
+        return {
+          'Código': { x0: r.layout.code.x0 - pad, x1: r.layout.code.x1 + pad },
+          'Cantidad': c && { x0: c.x0 - pad, x1: c.x1 + pad },
+          'Piezas': p && { x0: p.x0 - pad, x1: own ? p.x1 + 1 : (boundary ?? p.x1 + 1) },
+          'Detalle': left === null ? null : { x0: left, x1: canvas.width }
+        };
+      });
+
+      const cropCell = (box, layout) => {
+        const w = Math.max(4, box.x1 - box.x0), h = layout.height;
+        const cx = box.x0 + w / 2, cy = layout.y + layout.slope * (cx - layout.x);
+        const scale = Math.min(3, Math.max(1, 60 / h)), M = 20;
+        const cell = document.createElement('canvas');
+        cell.width = Math.round(w * scale) + M * 2;
+        cell.height = Math.round(h * scale) + M * 2;
+        const ctx = cell.getContext('2d');
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, cell.width, cell.height);
+        ctx.beginPath(); ctx.rect(M, M, w * scale, h * scale); ctx.clip();
+        ctx.translate(cell.width / 2, cell.height / 2);
+        ctx.scale(scale, scale);
+        ctx.rotate(-Math.atan(layout.slope));
+        ctx.drawImage(canvas, -cx, -cy);
+        return cell;
+      };
+
+      const columns = ['Código', 'Cantidad', 'Piezas', 'Detalle'];
+      const worker = await Tesseract.createWorker('spa');
+      let done = 0;
+      try {
+        for (const name of columns) {
+          await worker.setParameters({
+            tessedit_char_whitelist: OCR_COL_DEFS.find(d => d.name === name).wl,
+            tessedit_pageseg_mode: '7'
+          });
+          for (let i = 0; i < rows.length; i++) {
+            const row = rows[i], box = boxes[i][name];
+            // El detalle ya leído completo no se relee: en renglones largos la segunda lectura empeora.
+            const detailOk = name === 'Detalle' && row.layout.numbers.length === 2 && row.cells['Detalle'].length >= 3;
+            if (box && !detailOk) {
+              const { data } = await worker.recognize(cropCell(box, row.layout));
+              const text = String(data.text || '').replace(/[_|~=]+/g, ' ').replace(/\s+/g, ' ').trim();
+              if (name === 'Código') {
+                const code = text.replace(/\D/g, '');
+                if (code.length === row.code.length) row.code = code;
+              } else if (name === 'Detalle') {
+                const read = splitDetail(text);
+                if (read.description.length >= row.cells['Detalle'].length * 0.6 && read.description.length >= 3) {
+                  row.cells['Detalle'] = read.description;
+                }
+                if (read.expiryDate) {
+                  row.cells['Vencimiento'] = read.expiryDate;
+                  row.cells['Lote'] = read.lotNumber;
+                }
+              } else {
+                const number = (text.match(/\d[\d.,]*/) || [''])[0];
+                if (number) row.cells[name] = number;
+              }
+            }
+            progressCb?.(++done / (columns.length * rows.length));
+          }
+        }
+      } finally {
+        await worker.terminate();
+      }
+      return rows;
     }
 
     function splitNumericPrefixFromWord(text) {
@@ -1469,6 +1578,8 @@
     async function processOCRImage(event) {
       const file = event.target.files?.[0];
       if (!file) return;
+      // Sin servicio OCR configurado, Cámara y Galería usan el lector del propio celular.
+      if (!document.getElementById('ocr-api-url').value.trim()) return processLocalOCRImage(event);
       const progressBox = document.getElementById('ocr-progress-box');
       const statusText = document.getElementById('ocr-status-text');
       const percentText = document.getElementById('ocr-percent-text');
@@ -1545,13 +1656,16 @@
             }
           });
           const sheetRows = parseSheetRows(result.data.words || [], loaded.canvas.width);
-          const reliableRows = sheetRows.filter(row =>
-            parseLocalizedNumber(row.cells['Cantidad']) > 0 &&
-            String(row.cells['Detalle'] || '').trim().length >= 3
-          );
-          if (sheetRows.length >= 2 && reliableRows.length === sheetRows.length) {
+          if (sheetRows.length >= 1) {
+            statusText.textContent = 'Releyendo columna por columna...';
+            try {
+              await rereadCells(loaded.canvas, sheetRows, p => {
+                percentText.textContent = `${Math.round(p * 99)}%`;
+                progressBar.style.width = `${p * 99}%`;
+              });
+            } catch (e) { console.warn('Falló la relectura por celdas; se usa la primera lectura.', e); }
             percentText.textContent = '100%'; progressBar.style.width = '100%';
-            statusText.textContent = 'Lectura completa por renglones.';
+            statusText.textContent = 'Lectura completa.';
             const rawColumns = ['Código', 'Cantidad', 'Piezas', 'Detalle', 'Vencimiento', 'Lote'];
             document.getElementById('ocr-raw-text').value = rawColumns.map(name =>
               `### ${name} ###\n` + sheetRows.map(row =>
@@ -1989,8 +2103,54 @@
     // =========================================================================
     // NOTIFICACIONES
     // =========================================================================
+    // En el APK (Android) no existe window.Notification: se usa el plugin nativo.
+    function nativeNotifications() {
+      return window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications || null : null;
+    }
+
+    var nativeAlertsTimer;
+    function queueNativeAlerts() {
+      clearTimeout(nativeAlertsTimer);
+      nativeAlertsTimer = setTimeout(() => scheduleNativeAlerts().catch(e => console.warn('No se programaron los avisos', e)), 1000);
+    }
+
+    // Programa avisos a las 08:00 (aviso previo y día de vencimiento); suenan con la app cerrada.
+    async function scheduleNativeAlerts() {
+      const plugin = nativeNotifications();
+      if (!plugin || (await plugin.checkPermissions()).display !== 'granted') return;
+      const pending = (await plugin.getPending()).notifications;
+      if (pending.length) await plugin.cancel({ notifications: pending.map(n => ({ id: n.id })) });
+      const byTime = new Map();
+      for (const item of stockItems) {
+        if (!item.expiryDate) continue;
+        const [y, m, d] = item.expiryDate.split('-').map(Number);
+        for (const [offset, label] of [[Number(item.leadDays) || 7, 'Por vencer'], [0, 'VENCE HOY']]) {
+          const time = new Date(y, m - 1, d - offset, 8, 0, 0).getTime();
+          if (!(time > Date.now())) continue;
+          if (!byTime.has(time)) byTime.set(time, []);
+          byTime.get(time).push(`${label}: ${item.code} ${item.description}`);
+        }
+      }
+      const notifications = [...byTime].sort((a, b) => a[0] - b[0]).slice(0, 60).map(([time, lines], i) => ({
+        id: i + 1,
+        title: `Control Frescos: ${lines.length} aviso(s)`,
+        body: lines.slice(0, 3).join(' · '),
+        largeBody: lines.join('\n'),
+        schedule: { at: new Date(time), allowWhileIdle: true }
+      }));
+      if (notifications.length) await plugin.schedule({ notifications });
+    }
+
     function updateNotificationStatusUI() {
       const el = document.getElementById('notif-permission-status');
+      const plugin = nativeNotifications();
+      if (plugin) {
+        plugin.checkPermissions().then(({ display }) => {
+          el.textContent = display === 'granted' ? 'Estado: ACTIVADO' : display === 'denied' ? 'Estado: Bloqueado' : 'Estado: Pendiente';
+          el.className = `text-xs font-extrabold ${display === 'granted' ? 'text-neon' : display === 'denied' ? 'text-coralCritical' : 'text-amberAlert'}`;
+        });
+        return;
+      }
       if (!('Notification' in window)) { el.textContent = 'No soportado'; el.className = 'text-xs font-bold text-coralCritical'; return; }
       const perm = Notification.permission;
       if (perm === 'granted') { el.textContent = 'Estado: ACTIVADO'; el.className = 'text-xs font-extrabold text-neon'; }
@@ -1999,6 +2159,16 @@
     }
 
     async function requestNotificationPermission() {
+      const plugin = nativeNotifications();
+      if (plugin) {
+        const { display } = await plugin.requestPermissions();
+        updateNotificationStatusUI();
+        if (display !== 'granted') { showToast('Permiso denegado. Activalo en Ajustes > Apps > Control Frescos > Notificaciones.', 'warning'); return; }
+        await scheduleNativeAlerts();
+        showToast('Notificaciones activadas. En unos 10 segundos llega una de prueba.', 'success');
+        triggerImmediateAlertCheck(true);
+        return;
+      }
       if (!('Notification' in window)) { showToast('Navegador sin notificaciones nativas. Usá .ics.', 'warning'); return; }
       const permission = await Notification.requestPermission();
       updateNotificationStatusUI();
@@ -2033,6 +2203,10 @@
     }
 
     function triggerImmediateAlertCheck(forceManualTest = false) {
+      if (forceManualTest) {
+        nativeNotifications()?.schedule({ notifications: [{ id: 999999, title: 'Control Frescos PRO', body: 'Prueba de alarma', schedule: { at: new Date(Date.now() + 10000), allowWhileIdle: true } }] })
+          .catch(e => console.warn(e));
+      }
       const enriched = stockItems.map(i => ({ ...i, status: getItemStatus(i) }));
       const critical = enriched.filter(i => i.status.key === 'EXPIRED' || i.status.key === 'UPCOMING');
       if (critical.length === 0) {
@@ -2329,6 +2503,7 @@
       renderDashboard();
       renderReconciliation();
       updateNotificationStatusUI();
+      queueNativeAlerts();
 
       const todayKey = getOffsetDateStr(0);
       if (localStorage.getItem(STORAGE_KEYS.NOTIFIED_TODAY) !== todayKey) {
