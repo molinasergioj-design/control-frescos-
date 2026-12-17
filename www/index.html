@@ -1300,14 +1300,25 @@
       return codeAnchors.map((anchor, rowIndex) => {
         const rowWords = bestAssignment[rowIndex].sort((a, b) => a.x0 - b.x0);
         const numbers = [];
+        let attachedDescription = '';
         let index = 0;
         while (index < rowWords.length && numbers.length < 2) {
-          const value = rowWords[index].text.replace(/[Oo]/g, '0');
-          if (!/^\d[\d.,]*$/.test(value)) break;
-          numbers.push(value);
-          index++;
+          const token = rowWords[index].text.trim();
+          const value = token.replace(/[Oo]/g, '0');
+          if (/^\d[\d.,]*$/.test(value)) {
+            numbers.push(value);
+            index++;
+            continue;
+          }
+          const split = numbers.length > 0 ? splitNumericPrefixFromWord(token) : null;
+          if (split) {
+            numbers.push(split.number);
+            attachedDescription = split.description;
+            index++;
+          }
+          break;
         }
-        const descriptionWithMetadata = rowWords.slice(index).map(word => word.text).join(' ')
+        const descriptionWithMetadata = [attachedDescription, ...rowWords.slice(index).map(word => word.text)].filter(Boolean).join(' ')
           .replace(/[_|~=]+/g, ' ').replace(/\s+/g, ' ').trim();
         const dateMatch = descriptionWithMetadata.match(/\b\d{1,2}[\/.\-](?:\d{1,2}[\/.\-]\d{2,4}|20\d\d)\b/);
         const expiryDate = dateMatch ? dateMatch[0] : '';
@@ -1329,6 +1340,13 @@
           }
         };
       }).filter(row => row.code.length >= 3);
+    }
+
+    function splitNumericPrefixFromWord(text) {
+      const match = String(text || '').trim().match(/^(\d+(?:[.,]\d+)?)(.*)$/);
+      if (!match || !/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(match[2])) return null;
+      const description = match[2].replace(/^[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/, '');
+      return description ? { number: match[1], description } : null;
     }
 
     function saveOcrApiConfig() {
