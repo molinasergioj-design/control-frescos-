@@ -226,6 +226,7 @@
             <button onclick="setStockFilter('EXPIRED')" id="filter-EXPIRED" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-coralCritical hover:bg-gray-700 transition">Vencidos / Hoy</button>
             <button onclick="setStockFilter('UPCOMING')" id="filter-UPCOMING" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-amberAlert hover:bg-gray-700 transition">Próximos a vencer</button>
             <button onclick="setStockFilter('OK')" id="filter-OK" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-gray-300 hover:bg-gray-700 transition">OK Vigentes</button>
+            <button onclick="setStockFilter('NO_EXPIRY')" id="filter-NO_EXPIRY" class="filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-bgElevated text-gray-300 hover:bg-gray-700 transition">Sin vencimiento</button>
           </div>
           <div class="relative w-full md:w-72">
             <input id="stock-search" type="text" oninput="renderDashboard()" placeholder="Buscar código PLU o descripción..." class="w-full bg-bgMain border border-gray-700 focus:border-neon rounded-xl px-3.5 py-2 text-sm text-white placeholder-gray-500 outline-none" />
@@ -257,11 +258,11 @@
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-neon/15 text-neon border border-neon/30 mb-2">
-              OCR por Columnas · Detecta Encabezados · Local
+              OCR por Renglones y Columnas · Detecta Encabezados · Local
             </span>
-            <h2 class="text-xl font-extrabold text-white">Escáner OCR de Remitos y Planillas</h2>
+            <h2 class="text-xl font-extrabold text-white">Escáner OCR de Facturas, Remitos y Planillas</h2>
             <p class="text-sm text-gray-400 mt-1">
-              La app busca la fila de <strong class="text-gray-200">encabezados (Código, Cantidad, Piezas, Detalle, Vencimiento, Lote)</strong> y lee <strong class="text-gray-200">solo las columnas de datos</strong>. Si no los encuentra, usa posiciones por defecto y podés ajustar con <strong class="text-amberAlert">"Ajustar columnas"</strong>.
+              Primero lee los productos por renglón para tolerar hojas inclinadas; si no puede, detecta las columnas. Podés ingresar facturas sin lote o vencimiento: esos productos quedan marcados como <strong class="text-gray-200">Sin vencimiento</strong> y no generan alertas.
             </p>
           </div>
 
@@ -643,6 +644,7 @@
     }
 
     function getItemStatus(item) {
+      if (!item.expiryDate) return { key: 'NO_EXPIRY', label: 'Sin vencimiento', daysLeft: 999, priority: 4 };
       const daysLeft = calculateDaysLeft(item.expiryDate);
       const lead = Number(item.leadDays) || 7;
       if (daysLeft < 0) return { key: 'EXPIRED', label: `Vencido (${Math.abs(daysLeft)}d)`, daysLeft, priority: 1 };
@@ -779,7 +781,7 @@
     // =========================================================================
     function setStockFilter(filterKey) {
       currentFilter = filterKey;
-      ['ALL', 'EXPIRED', 'UPCOMING', 'OK'].forEach(k => {
+      ['ALL', 'EXPIRED', 'UPCOMING', 'OK', 'NO_EXPIRY'].forEach(k => {
         const btn = document.getElementById(`filter-${k}`);
         if (k === filterKey) btn.className = 'filter-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-neon text-black transition';
         else {
@@ -864,6 +866,7 @@
         let badgeHtml = '';
         if (item.status.key === 'EXPIRED') badgeHtml = `<span class="chip chip-red">${item.status.label}</span>`;
         else if (item.status.key === 'UPCOMING') badgeHtml = `<span class="chip chip-amber">${item.status.label}</span>`;
+        else if (item.status.key === 'NO_EXPIRY') badgeHtml = `<span class="chip chip-gray">${item.status.label}</span>`;
         else badgeHtml = `<span class="chip chip-green">${item.status.label}</span>`;
 
         const metaParts = [];
@@ -1093,17 +1096,41 @@
 
     function alignRowsByY(codeLines, otherCols, toleranceY) {
       const tol = toleranceY || 30;
-      return codeLines.map(cl => {
+      const anchors = codeLines.map(cl => {
         const codeMatch = cl.text.match(/(\d{3,10})/);
         const code = codeMatch ? codeMatch[1] : '';
-        const row = { y: cl.y, code, cells: {} };
-        for (const colName of Object.keys(otherCols)) {
-          const lines = otherCols[colName] || [];
-          const near = lines.filter(l => Math.abs(l.y - cl.y) <= tol * 2.2);
-          row.cells[colName] = near.map(l => l.text).join(' ').trim();
+        return { y: cl.y, code, cells: {} };
+      }).filter(row => row.code).sort((a, b) => a.y - b.y);
+      for (const row of anchors) {
+        for (const colName of Object.keys(otherCols)) row.cells[colName] = '';
+      }
+
+      for (const [colName, lines] of Object.entries(otherCols)) {
+        for (const line of lines || []) {
+          let closest = -1, closestDistance = Infinity, secondDistance = Infinity;
+          anchors.forEach((row, index) => {
+            const distance = Math.abs(line.y - row.y);
+            if (distance < closestDistance) {
+              secondDistance = closestDistance;
+              closestDistance = distance;
+              closest = index;
+            } else if (distance < secondDistance) {
+              secondDistance = distance;
+            }
+          });
+          if (closest < 0 || closestDistance >= secondDistance) continue;
+
+          const row = anchors[closest];
+          const previousGap = closest > 0 ? row.y - anchors[closest - 1].y : Infinity;
+          const nextGap = closest < anchors.length - 1 ? anchors[closest + 1].y - row.y : Infinity;
+          const rowGap = Math.min(previousGap, nextGap);
+          const maxDistance = Math.min(tol, Number.isFinite(rowGap) ? rowGap * 0.4 : tol);
+          if (closestDistance <= maxDistance) {
+            row.cells[colName] = [row.cells[colName], line.text].filter(Boolean).join(' ').trim();
+          }
         }
-        return row;
-      });
+      }
+      return anchors;
     }
 
     function rowsToItems(rows) {
@@ -1128,13 +1155,118 @@
           .replace(/\s+/g, ' ').trim();
         const masterMatch = masterItems.find(m => String(m.code).trim() === r.code);
         if (masterMatch) description = masterMatch.description;
-        const needsReview = !description || description.length < 3 || !expiryDate || !lotNumber || !(quantity > 0) || /revisar/i.test(description);
+        const needsReview = !description || description.length < 3 || !(quantity > 0) || /revisar/i.test(description);
         items.push({ id: crypto.randomUUID(), code: r.code,
           quantity: quantity > 0 ? quantity : 1, pieces: pieces || 0,
           description: description || 'Revisar descripción',
           expiryDate, lotNumber, leadDays: 7, needsReview });
       }
       return items;
+    }
+
+    function fixCodeToken(text) {
+      return String(text || '').replace(/[Oo]/g, '0').replace(/[Il|]/g, '1')
+        .replace(/S/g, '5').replace(/B/g, '8').replace(/[^0-9]/g, '');
+    }
+
+    function parseSheetRows(words, imageWidth) {
+      const positionedWords = words.map(word => ({
+        text: String(word.text || '').trim(),
+        x0: word.bbox.x0, x1: word.bbox.x1, y0: word.bbox.y0, y1: word.bbox.y1,
+        cx: (word.bbox.x0 + word.bbox.x1) / 2,
+        cy: (word.bbox.y0 + word.bbox.y1) / 2
+      })).filter(word => word.text);
+      const codeAnchors = positionedWords.filter(word =>
+        word.x0 < imageWidth * 0.22 &&
+        /^[^0-9A-Za-z]*[0-9OoIlSsB|]{3,10}$/.test(word.text) &&
+        (word.text.match(/\d/g) || []).length >= 3
+      ).sort((a, b) => a.cy - b.cy);
+      if (codeAnchors.length === 0) return [];
+
+      const median = values => {
+        const sorted = values.slice().sort((a, b) => a - b);
+        return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
+      };
+      const anchorHeights = codeAnchors.map(anchor => anchor.y1 - anchor.y0);
+      const rowGaps = codeAnchors.slice(1).map((anchor, i) => anchor.cy - codeAnchors[i].cy).filter(gap => gap > 0);
+      const typicalHeight = median(anchorHeights) || 20;
+      const typicalGap = median(rowGaps) || typicalHeight * 3;
+      const rowTolerance = index => {
+        const previousGap = index > 0 ? codeAnchors[index].cy - codeAnchors[index - 1].cy : Infinity;
+        const nextGap = index < codeAnchors.length - 1 ? codeAnchors[index + 1].cy - codeAnchors[index].cy : Infinity;
+        return Math.max(8, Math.min(typicalHeight * 1.35, Math.min(previousGap, nextGap, typicalGap) * 0.4));
+      };
+      const anchorSet = new Set(codeAnchors);
+
+      function assignWordsToRows(slope) {
+        const assignments = codeAnchors.map(() => []);
+        for (const word of positionedWords) {
+          if (anchorSet.has(word)) continue;
+          let closest = -1, closestDistance = Infinity, secondDistance = Infinity;
+          codeAnchors.forEach((anchor, index) => {
+            if (word.x0 < anchor.x1 - 5) return;
+            const projectedY = anchor.cy + slope * (word.cx - anchor.cx);
+            const distance = Math.abs(word.cy - projectedY);
+            if (distance < closestDistance) {
+              secondDistance = closestDistance;
+              closestDistance = distance;
+              closest = index;
+            } else if (distance < secondDistance) {
+              secondDistance = distance;
+            }
+          });
+          if (closest >= 0 && closestDistance < secondDistance && closestDistance <= rowTolerance(closest)) {
+            assignments[closest].push(word);
+          }
+        }
+        const coveredRows = assignments.filter(row => row.length > 0).length;
+        const wordCount = assignments.reduce((count, row) => count + row.length, 0);
+        return { assignments, score: wordCount + coveredRows * 3 };
+      }
+
+      let bestAssignment = null, bestSlope = 0, bestScore = -1;
+      // Pick the page skew that aligns the most words while assigning each word to one row only.
+      for (let slope = -0.75; slope <= 0.75; slope += 0.01) {
+        const candidate = assignWordsToRows(slope);
+        if (candidate.score > bestScore || (candidate.score === bestScore && Math.abs(slope) < Math.abs(bestSlope))) {
+          bestAssignment = candidate.assignments;
+          bestSlope = slope;
+          bestScore = candidate.score;
+        }
+      }
+
+      return codeAnchors.map((anchor, rowIndex) => {
+        const rowWords = bestAssignment[rowIndex].sort((a, b) => a.x0 - b.x0);
+        const numbers = [];
+        let index = 0;
+        while (index < rowWords.length && numbers.length < 2) {
+          const value = rowWords[index].text.replace(/[Oo]/g, '0');
+          if (!/^\d[\d.,]*$/.test(value)) break;
+          numbers.push(value);
+          index++;
+        }
+        const descriptionWithMetadata = rowWords.slice(index).map(word => word.text).join(' ')
+          .replace(/[_|~=]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const dateMatch = descriptionWithMetadata.match(/\b\d{1,2}[\/.\-](?:\d{1,2}[\/.\-]\d{2,4}|20\d\d)\b/);
+        const expiryDate = dateMatch ? dateMatch[0] : '';
+        const description = dateMatch
+          ? descriptionWithMetadata.slice(0, dateMatch.index).trim()
+          : descriptionWithMetadata;
+        const lotNumber = dateMatch
+          ? descriptionWithMetadata.slice(dateMatch.index + dateMatch[0].length).trim()
+          : '';
+        return {
+          y: anchor.cy,
+          code: fixCodeToken(anchor.text),
+          cells: {
+            'Cantidad': numbers[0] || '',
+            'Piezas': numbers[1] || '',
+            'Detalle': description,
+            'Vencimiento': expiryDate,
+            'Lote': lotNumber
+          }
+        };
+      }).filter(row => row.code.length >= 3);
     }
 
     async function processOCRImage(event) {
@@ -1153,6 +1285,39 @@
         const previewCanvas = document.getElementById('ocr-canvas');
         previewCanvas.width = loaded.canvas.width; previewCanvas.height = loaded.canvas.height;
         previewCanvas.getContext('2d').drawImage(loaded.canvas, 0, 0);
+        statusText.textContent = 'Leyendo la hoja por renglones...';
+        try {
+          const result = await Tesseract.recognize(loaded.canvas.toDataURL('image/png'), 'spa', {
+            logger: message => {
+              if (message.status === 'recognizing text') {
+                const percent = 8 + message.progress * 87;
+                percentText.textContent = `${Math.round(percent)}%`;
+                progressBar.style.width = `${percent}%`;
+              }
+            }
+          });
+          const sheetRows = parseSheetRows(result.data.words || [], loaded.canvas.width);
+          const reliableRows = sheetRows.filter(row =>
+            parseLocalizedNumber(row.cells['Cantidad']) > 0 &&
+            String(row.cells['Detalle'] || '').trim().length >= 3
+          );
+          if (sheetRows.length >= 2 && reliableRows.length === sheetRows.length) {
+            percentText.textContent = '100%'; progressBar.style.width = '100%';
+            statusText.textContent = 'Lectura completa por renglones.';
+            const rawColumns = ['Código', 'Cantidad', 'Piezas', 'Detalle', 'Vencimiento', 'Lote'];
+            document.getElementById('ocr-raw-text').value = rawColumns.map(name =>
+              `### ${name} ###\n` + sheetRows.map(row =>
+                name === 'Código' ? row.code : row.cells[name] || ''
+              ).join('\n')
+            ).join('\n\n');
+            ocrPendingQueue = rowsToItems(sheetRows);
+            renderOcrReviewTable();
+            window.__lastHeaderInfo = null;
+            window.__lastCanvas = loaded.canvas;
+            showToast(`Se leyeron ${ocrPendingQueue.length} renglones. Revisá las filas ámbar; sin fecha se marcarán “Sin vencimiento”.`, 'success');
+            return;
+          }
+        } catch (e) { console.warn('Lectura por renglones falló; se intentará por columnas.', e); }
         statusText.textContent = 'Buscando encabezados (Código, Cantidad, Detalle...)...';
         percentText.textContent = '8%'; progressBar.style.width = '8%';
         let headerInfo = { found: false, cols: null, headerBottomY: 0 };
@@ -1405,7 +1570,10 @@
       navBadge.classList.remove('hidden');
       tbody.innerHTML = ocrPendingQueue.map((row, idx) => {
         const rowClass = row.needsReview ? 'row-review' : 'row-ok';
-        const statusBadge = row.needsReview ? `<span class="chip chip-amber">Revisar</span>` : `<span class="chip chip-green">OK</span>`;
+        const statusBadge = row.needsReview
+          ? `<span class="chip chip-amber">Revisar</span>`
+          : !row.expiryDate ? `<span class="chip chip-gray">Sin vencimiento</span>`
+          : `<span class="chip chip-green">OK</span>`;
         return `<tr class="${rowClass}">
           <td class="py-2 px-3 whitespace-nowrap">${statusBadge}</td>
           <td class="py-2 px-3"><input type="text" value="${escapeHtml(row.code)}" onchange="updateOcrRow(${idx}, 'code', this.value)" class="w-24 bg-bgMain border border-gray-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white" /></td>
@@ -1432,9 +1600,7 @@
         !String(ocrPendingQueue[index].code || '').trim() ||
         !String(ocrPendingQueue[index].description || '').trim() ||
         ocrPendingQueue[index].description === 'Revisar descripción' ||
-        !(Number(ocrPendingQueue[index].quantity) > 0) ||
-        !String(ocrPendingQueue[index].lotNumber || '').trim() ||
-        !String(ocrPendingQueue[index].expiryDate || '').trim();
+        !(Number(ocrPendingQueue[index].quantity) > 0);
       renderOcrReviewTable();
     }
 
@@ -1448,14 +1614,14 @@
     function confirmOcrToStock() {
       const valid = ocrPendingQueue.filter(r =>
         String(r.code).trim() && String(r.description).trim() &&
-        Number(r.quantity) > 0 && String(r.lotNumber || '').trim() && r.expiryDate
+        Number(r.quantity) > 0
       );
-      if (valid.length === 0) { showToast('Completá código, cantidad, descripción, vencimiento y lote en al menos un renglón.', 'warning'); return; }
+      if (valid.length === 0) { showToast('Completá código, cantidad y descripción en al menos un renglón.', 'warning'); return; }
       valid.forEach(r => {
         stockItems.push({
           id: crypto.randomUUID(), code: String(r.code).trim(), description: String(r.description).trim(),
           quantity: Number(r.quantity), pieces: Number(r.pieces) || 0,
-          lotNumber: String(r.lotNumber).trim(), expiryDate: r.expiryDate, leadDays: Number(r.leadDays) || 7
+          lotNumber: String(r.lotNumber || '').trim(), expiryDate: r.expiryDate || '', leadDays: Number(r.leadDays) || 7
         });
       });
       const skipped = ocrPendingQueue.length - valid.length;
@@ -1895,7 +2061,7 @@
     }
 
     function formatDateAR(isoDate) {
-      if (!isoDate) return '-';
+      if (!isoDate) return 'Sin vencimiento';
       const [y, m, d] = isoDate.split('-');
       return `${d}/${m}/${y}`;
     }
