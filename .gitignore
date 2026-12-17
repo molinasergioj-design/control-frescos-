@@ -1,0 +1,4 @@
+.env
+ocr_service/.env
+__pycache__/
+*.py[cod]

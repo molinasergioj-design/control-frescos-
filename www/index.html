@@ -258,17 +258,17 @@
         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <span class="inline-block px-2.5 py-1 rounded-full text-xs font-bold bg-neon/15 text-neon border border-neon/30 mb-2">
-              OCR por Renglones y Columnas · Detecta Encabezados · Local
+              PaddleOCR PP-StructureV3 · Google Document AI · Comparación
             </span>
             <h2 class="text-xl font-extrabold text-white">Escáner OCR de Facturas, Remitos y Planillas</h2>
             <p class="text-sm text-gray-400 mt-1">
-              Primero lee los productos por renglón para tolerar hojas inclinadas; si no puede, detecta las columnas. Podés ingresar facturas sin lote o vencimiento: esos productos quedan marcados como <strong class="text-gray-200">Sin vencimiento</strong> y no generan alertas.
+              PaddleOCR analiza la estructura y las tablas; Google Document AI procesa la misma factura para comparar resultados. Revisá y corregí los renglones antes de ingresarlos. También podés usar el OCR local.
             </p>
           </div>
 
           <div class="flex flex-col sm:flex-row gap-3 shrink-0">
-            <input id="ocr-camera-input" type="file" accept="image/*" capture="environment" class="hidden" onchange="processOCRImage(event)" />
-            <input id="ocr-file-input" type="file" accept="image/*" class="hidden" onchange="processOCRImage(event)" />
+            <input id="ocr-camera-input" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" capture="environment" class="hidden" onchange="processOCRImage(event)" />
+            <input id="ocr-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" class="hidden" onchange="processOCRImage(event)" />
 
             <button onclick="document.getElementById('ocr-camera-input').click()" class="fab-btn px-5 py-3.5 rounded-2xl bg-neon hover:bg-neonHover text-black font-extrabold text-sm flex items-center justify-center gap-2.5 shadow-lg shadow-neon/15 transition active:scale-95">
               <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
@@ -287,6 +287,36 @@
           </div>
         </div>
 
+        <details class="rounded-xl border border-gray-700 bg-bgMain p-3">
+          <summary class="cursor-pointer text-sm font-bold text-gray-200">Conexión al servicio OCR seguro</summary>
+          <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label class="text-xs text-gray-400">URL del servicio
+              <input id="ocr-api-url" type="url" autocomplete="url" placeholder="https://ocr.example.com/api/compare" class="mt-1 w-full rounded-lg border border-gray-700 bg-bgCard px-3 py-2 text-sm text-white" />
+            </label>
+            <label class="text-xs text-gray-400">Token de acceso del servicio
+              <input id="ocr-api-token" type="password" autocomplete="off" placeholder="Token configurado en el servidor" class="mt-1 w-full rounded-lg border border-gray-700 bg-bgCard px-3 py-2 text-sm text-white" />
+            </label>
+          </div>
+          <div class="mt-3 flex flex-wrap items-center gap-3">
+            <button type="button" onclick="saveOcrApiConfig()" class="rounded-lg border border-gray-700 bg-bgElevated px-3 py-2 text-xs font-bold text-white">Guardar conexión en este dispositivo</button>
+            <span class="text-xs text-gray-400">El token queda solo en esta sesión; las credenciales de Google y Paddle permanecen en el servidor.</span>
+          </div>
+        </details>
+
+        <div id="ocr-engine-comparison" class="hidden rounded-xl border border-neon/30 bg-bgMain p-3 space-y-3">
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="selectOcrEngine('paddle')" id="ocr-engine-paddle" class="rounded-lg border border-neon bg-neon/10 px-3 py-2 text-xs font-bold text-neon">Usar PaddleOCR</button>
+            <button type="button" onclick="selectOcrEngine('google')" id="ocr-engine-google" class="rounded-lg border border-gray-700 bg-bgElevated px-3 py-2 text-xs font-bold text-gray-300">Usar Google Document AI</button>
+          </div>
+          <p id="ocr-engine-summary" class="text-xs text-gray-400"></p>
+          <div id="ocr-engine-results-grid" class="grid grid-cols-1 xl:grid-cols-2 gap-3"></div>
+        </div>
+
+        <div class="flex justify-end">
+          <input id="ocr-local-file-input" type="file" accept="image/jpeg,image/png,image/webp,image/tiff" class="hidden" onchange="processLocalOCRImage(event)" />
+          <button type="button" onclick="document.getElementById('ocr-local-file-input').click()" class="rounded-lg border border-gray-700 bg-bgElevated px-3 py-2 text-xs font-bold text-gray-300">Usar OCR local (Tesseract)</button>
+        </div>
+
         <div id="ocr-progress-box" class="hidden bg-bgMain border border-neon/30 rounded-2xl p-4 space-y-2.5">
           <div class="flex items-center justify-between text-xs sm:text-sm">
             <span id="ocr-status-text" class="font-bold text-neon">Preprocesando imagen...</span>
@@ -299,7 +329,7 @@
 
         <div id="ocr-preview-area" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-4 pt-2">
           <div class="bg-bgMain border border-gray-800 rounded-xl p-3 flex flex-col items-center justify-center">
-            <p class="text-xs text-gray-400 mb-2 self-start font-semibold">Imagen binarizada (umbral adaptativo):</p>
+            <p class="text-xs text-gray-400 mb-2 self-start font-semibold">Vista previa de imagen:</p>
             <canvas id="ocr-canvas" class="max-h-56 w-auto rounded-lg border border-gray-700"></canvas>
           </div>
           <div class="lg:col-span-2 bg-bgMain border border-gray-800 rounded-xl p-3 flex flex-col">
@@ -627,7 +657,13 @@
     let stockItems = [];
     let masterItems = [];
     let ocrPendingQueue = [];
+    let ocrEngineResults = null;
+    let selectedOcrEngine = 'paddle';
     let currentFilter = 'ALL';
+    const savedOcrApiUrl = localStorage.getItem('cf_pro_ocr_api_url_v1');
+    const savedOcrApiToken = sessionStorage.getItem('cf_pro_ocr_api_token_v1');
+    if (savedOcrApiUrl) document.getElementById('ocr-api-url').value = savedOcrApiUrl;
+    if (savedOcrApiToken) document.getElementById('ocr-api-token').value = savedOcrApiToken;
 
     function getOffsetDateStr(daysOffset) {
       const d = new Date(); d.setHours(0, 0, 0, 0);
@@ -970,6 +1006,32 @@
       });
     }
 
+    function renderOcrPreview(file) {
+      return new Promise((resolve, reject) => {
+        const image = new Image();
+        const objectUrl = URL.createObjectURL(file);
+        image.onload = () => {
+          try {
+            const scale = Math.min(1, 2200 / Math.max(image.width, image.height));
+            const canvas = document.getElementById('ocr-canvas');
+            canvas.width = Math.round(image.width * scale);
+            canvas.height = Math.round(image.height * scale);
+            canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+            resolve();
+          } catch (error) {
+            reject(error);
+          } finally {
+            URL.revokeObjectURL(objectUrl);
+          }
+        };
+        image.onerror = () => {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error('No se pudo mostrar la imagen seleccionada.'));
+        };
+        image.src = objectUrl;
+      });
+    }
+
     function normHeader(s) {
       return String(s || '').toLowerCase()
         .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1269,7 +1331,175 @@
       }).filter(row => row.code.length >= 3);
     }
 
+    function saveOcrApiConfig() {
+      const endpointInput = document.getElementById('ocr-api-url');
+      const tokenInput = document.getElementById('ocr-api-token');
+      let endpoint;
+      try {
+        endpoint = new URL(endpointInput.value.trim(), window.location.href);
+      } catch {
+        showToast('Ingresá la URL completa del servicio OCR.', 'error');
+        return;
+      }
+      if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(endpoint.hostname))) {
+        showToast('Por seguridad, el servicio OCR debe usar HTTPS (excepto en localhost).', 'error');
+        return;
+      }
+      if (!tokenInput.value.trim()) {
+        showToast('Ingresá el token de acceso configurado en el servidor.', 'error');
+        return;
+      }
+      try {
+        localStorage.setItem('cf_pro_ocr_api_url_v1', endpoint.href);
+        sessionStorage.setItem('cf_pro_ocr_api_token_v1', tokenInput.value.trim());
+        showToast('Conexión OCR guardada en este dispositivo.', 'success');
+      } catch (error) {
+        console.error('No se pudo guardar la configuración OCR:', error);
+        showToast('No se pudo guardar la conexión OCR en este dispositivo.', 'error');
+      }
+    }
+
+    function getOcrApiConfig() {
+      const savedUrl = localStorage.getItem('cf_pro_ocr_api_url_v1');
+      const savedToken = sessionStorage.getItem('cf_pro_ocr_api_token_v1');
+      const endpointInput = document.getElementById('ocr-api-url');
+      const tokenInput = document.getElementById('ocr-api-token');
+      if (savedUrl) endpointInput.value = savedUrl;
+      if (savedToken && !tokenInput.value) tokenInput.value = savedToken;
+      let endpoint;
+      try {
+        endpoint = new URL(endpointInput.value.trim(), window.location.href);
+      } catch {
+        throw new Error('Ingresá una URL válida para el servicio OCR.');
+      }
+      if (endpoint.protocol !== 'https:' && !(endpoint.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(endpoint.hostname))) {
+        throw new Error('El servicio OCR debe usar HTTPS (excepto en localhost).');
+      }
+      const token = tokenInput.value.trim() || savedToken;
+      if (!token) throw new Error('Configurá el token de acceso del servicio OCR antes de escanear.');
+      return { endpoint: endpoint.href, token };
+    }
+
+    function normalizedEngineItems(engineResult) {
+      return (engineResult.items || []).map(item => {
+        const code = String(item.code || '').trim();
+        const quantity = Number(item.quantity) || 0;
+        const description = String(item.description || '').trim();
+        const master = masterItems.find(entry => String(entry.code).trim() === code);
+        return {
+          id: crypto.randomUUID(),
+          code,
+          quantity: quantity > 0 ? quantity : 1,
+          pieces: Number(item.pieces) || 0,
+          description: master?.description || description || 'Revisar descripción',
+          expiryDate: String(item.expiry_date || ''),
+          lotNumber: String(item.lot_number || ''),
+          leadDays: 7,
+          needsReview: !code || !description || quantity <= 0
+        };
+      });
+    }
+
+    function selectOcrEngine(engine) {
+      if (!ocrEngineResults?.[engine]) return;
+      selectedOcrEngine = engine;
+      const result = ocrEngineResults[engine];
+      document.getElementById('ocr-raw-text').value = result.raw_text || '';
+      for (const [name, id] of [['paddle', 'ocr-engine-paddle'], ['google', 'ocr-engine-google']]) {
+        const button = document.getElementById(id);
+        const active = name === engine;
+        button.classList.toggle('border-neon', active);
+        button.classList.toggle('bg-neon/10', active);
+        button.classList.toggle('text-neon', active);
+        button.classList.toggle('border-gray-700', !active);
+        button.classList.toggle('bg-bgElevated', !active);
+        button.classList.toggle('text-gray-300', !active);
+      }
+      ocrPendingQueue = normalizedEngineItems(result);
+      renderOcrReviewTable();
+      const count = ocrPendingQueue.length;
+      document.getElementById('ocr-engine-summary').textContent =
+        `PaddleOCR: ${ocrEngineResults.paddle.items.length} renglones · Google Document AI: ${ocrEngineResults.google.items.length} renglones. ` +
+        `Revisando ${engine === 'paddle' ? 'PaddleOCR' : 'Google Document AI'} (${count} renglones); compará y editá antes de confirmar.`;
+    }
+
+    function renderOcrEngineComparison(results) {
+      const providers = [
+        ['paddle', 'PaddleOCR PP-StructureV3 · Principal'],
+        ['google', 'Google Document AI · Comparación']
+      ];
+      document.getElementById('ocr-engine-results-grid').innerHTML = providers.map(([engine, title]) => {
+        const items = results[engine].items;
+        const rows = items.length ? items.map(item => `
+          <tr class="border-t border-gray-800">
+            <td class="px-2 py-2 font-mono">${escapeHtml(item.code || '—')}</td>
+            <td class="px-2 py-2">${escapeHtml(item.quantity ?? '—')}</td>
+            <td class="px-2 py-2">${escapeHtml(item.description || '—')}</td>
+            <td class="px-2 py-2">${escapeHtml(item.lot_number || '—')}</td>
+            <td class="px-2 py-2">${escapeHtml(item.expiry_date || '—')}</td>
+          </tr>`).join('') : '<tr><td colspan="5" class="px-2 py-3 text-gray-400">No se detectaron renglones estructurados.</td></tr>';
+        return `<article class="overflow-x-auto rounded-lg border border-gray-800 p-2">
+          <h4 class="mb-2 text-xs font-bold text-white">${title} · ${items.length} renglones</h4>
+          <table class="w-full text-left text-xs text-gray-300">
+            <thead><tr class="text-gray-400"><th class="px-2 py-1">Código</th><th class="px-2 py-1">Cant.</th><th class="px-2 py-1">Descripción</th><th class="px-2 py-1">Lote</th><th class="px-2 py-1">Vence</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </article>`;
+      }).join('');
+    }
+
     async function processOCRImage(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      const progressBox = document.getElementById('ocr-progress-box');
+      const statusText = document.getElementById('ocr-status-text');
+      const percentText = document.getElementById('ocr-percent-text');
+      const progressBar = document.getElementById('ocr-progress-bar');
+      try {
+        const { endpoint, token } = getOcrApiConfig();
+        progressBox.classList.remove('hidden');
+        statusText.textContent = 'Analizando con PaddleOCR y Google Document AI...';
+        percentText.textContent = 'En curso';
+        progressBar.style.width = '50%';
+        await renderOcrPreview(file);
+        const formData = new FormData();
+        formData.append('file', file, file.name);
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` },
+          body: formData
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.detail || `El servicio OCR respondió ${response.status}.`);
+        if (!payload.paddle || !payload.google || !Array.isArray(payload.paddle.items) || !Array.isArray(payload.google.items)) {
+          throw new Error('El servicio OCR devolvió resultados incompletos; no se cargaron productos.');
+        }
+        ocrEngineResults = payload;
+        selectedOcrEngine = 'paddle';
+        document.getElementById('ocr-engine-comparison').classList.remove('hidden');
+        document.getElementById('ocr-preview-area').classList.remove('hidden');
+        window.__lastCanvas = document.getElementById('ocr-canvas');
+        window.__lastHeaderInfo = null;
+        renderOcrEngineComparison(payload);
+        document.getElementById('ocr-raw-text').value = payload.paddle.raw_text || '';
+        document.getElementById('ocr-engine-summary').textContent =
+          `PaddleOCR: ${payload.paddle.items.length} renglones · Google Document AI: ${payload.google.items.length} renglones. Revisá y compará antes de confirmar.`;
+        ocrPendingQueue = normalizedEngineItems(payload.paddle);
+        renderOcrReviewTable();
+        statusText.textContent = 'Comparación completa. Resultado principal: PaddleOCR.';
+        percentText.textContent = '100%';
+        progressBar.style.width = '100%';
+        showToast(`Comparación completa: PaddleOCR ${payload.paddle.items.length} · Google ${payload.google.items.length} renglones.`, 'success');
+      } catch (error) {
+        console.error('Error en comparación de motores OCR:', error);
+        showToast(error.message || 'No se pudo completar la comparación OCR.', 'error');
+      } finally {
+        event.target.value = '';
+        setTimeout(() => progressBox.classList.add('hidden'), 2500);
+      }
+    }
+
+    async function processLocalOCRImage(event) {
       const file = event.target.files?.[0];
       if (!file) return;
       const progressBox = document.getElementById('ocr-progress-box');
@@ -1311,6 +1541,8 @@
               ).join('\n')
             ).join('\n\n');
             ocrPendingQueue = rowsToItems(sheetRows);
+            ocrEngineResults = null;
+            document.getElementById('ocr-engine-comparison').classList.add('hidden');
             renderOcrReviewTable();
             window.__lastHeaderInfo = null;
             window.__lastCanvas = loaded.canvas;
@@ -1372,6 +1604,8 @@
           showToast(`Se extrajeron ${items.length} renglones${headerInfo.found ? ' (encabezados detectados)' : ' (por defecto)'}. Revisá las filas ámbar.`, 'success');
         }
         renderOcrReviewTable();
+        ocrEngineResults = null;
+        document.getElementById('ocr-engine-comparison').classList.add('hidden');
         window.__lastHeaderInfo = headerInfo;
         window.__lastCanvas = loaded.canvas;
       } catch (err) {
