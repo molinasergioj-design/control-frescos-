@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#0B0D10" />
+  <meta name="theme-color" content="#0F6E56" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
@@ -23,8 +23,8 @@
         extend: {
           fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
           colors: {
-            neon: '#34D399', neonHover: '#10B981', amberAlert: '#F59E0B',
-            coralCritical: '#FF4D4D', bgMain: '#090C10', bgCard: '#11161E', bgElevated: '#19212C',
+            neon: '#0F6E56', neonHover: '#0B5A46', amberAlert: '#B45309',
+            coralCritical: '#C62828', bgMain: '#F4F6F3', bgCard: '#FFFFFF', bgElevated: '#E9EEEA',
           }
         }
       }
@@ -95,6 +95,69 @@
     .chip-amber { background: rgba(245,158,11,.18); color:#F59E0B; border:1px solid rgba(245,158,11,.4); }
     .chip-green { background: rgba(52,211,153,.14); color:#34D399; border:1px solid rgba(52,211,153,.32); }
     .chip-gray  { background: rgba(148,163,184,.14); color:#CBD5E1; border:1px solid rgba(148,163,184,.3); }
+
+    html { color-scheme: light; }
+    body { background: #F4F6F3 !important; color: #1B1F1D; background-attachment: scroll !important; }
+    ::-webkit-scrollbar-track { background: #F4F6F3; }
+    ::-webkit-scrollbar-thumb { background: #C9D1CB; }
+    input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
+    body main .bg-bgCard { background: #fff !important; border-color: #DDE3DE !important; box-shadow: none !important; }
+    body .text-white, body .hover\:text-white:hover { color: #1B1F1D !important; }
+    body .text-gray-100, body .text-gray-200 { color: #2C332F !important; }
+    body .text-gray-300 { color: #3A423D !important; }
+    body .text-gray-400, body .text-gray-500 { color: #5A625D !important; }
+    body .border-gray-700, body .border-gray-800, body .border-gray-800\/90,
+    body .divide-gray-800 > * + *, body .divide-gray-800\/80 > * + * { border-color: #DDE3DE !important; }
+    body .hover\:bg-gray-700:hover { background: #E2E8E3 !important; }
+    body .bg-gray-800 { background: #E9EEEA !important; }
+    body .text-amber-100, body .text-amber-300, body .text-amber-200\/70 { color: #7A4300 !important; }
+    body .text-red-100, body .text-red-200\/70 { color: #A12315 !important; }
+    body .text-emerald-400 { color: #0F6E56 !important; }
+    body .text-purple-300 { color: #534AB7 !important; }
+    body .bg-neon, body .bg-coralCritical, body .bg-amberAlert, body .bg-emerald-500 { color: #fff !important; }
+    body .bg-emerald-500 { background: #0F6E56 !important; }
+    body table thead tr { background: #EEF2EE !important; }
+    .chip-red { background: #FDE8E6; color: #A12315; border-color: #F0B8B2; }
+    .chip-amber { background: #FFF0CC; color: #7A4300; border-color: #EBC878; }
+    .chip-green { background: #DFF3E6; color: #14532D; border-color: #9FD4B2; }
+    .chip-gray { background: #EEF1EE; color: #3A423D; border-color: #CBD3CD; }
+    body > header { background: #0F6E56 !important; border-bottom: 0 !important; backdrop-filter: none !important; }
+    body > header, body > header .text-white, body > header .text-gray-400 { color: #fff !important; }
+    body > header > div { padding-top: .4rem !important; padding-bottom: .4rem !important; min-height: 48px; }
+    body > header h1 { font-size: 1.05rem; letter-spacing: 0; }
+    body > header button:not(.nav-btn) { background: rgba(255,255,255,.16) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.3) !important; }
+    body > header svg { color: #fff !important; }
+    body > header .bg-neon\/15 { background: rgba(255,255,255,.18) !important; border-color: rgba(255,255,255,.35) !important; }
+    body > header nav { max-width: none !important; background: #fff; border-bottom: 1px solid #DDE3DE; padding: 0 .5rem !important; gap: 0 !important; }
+    body > header nav .nav-btn { background: transparent !important; color: #5A625D !important; border: 0 !important; border-bottom: 3px solid transparent !important; border-radius: 0 !important; box-shadow: none !important; transform: none !important; min-height: 44px; padding: .5rem .9rem; }
+    body > header nav .nav-btn.bg-neon { color: #1B1F1D !important; border-bottom-color: #1D9E75 !important; }
+    #quick-actions { left: 0; right: 0; bottom: 0; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom,0px)); background: #fff; border-top: 1px solid #DDE3DE; }
+    #quick-actions button { flex: 1; min-height: 56px; border: 0; border-radius: 12px; color: #fff !important; font-size: 12px; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+    #quick-actions svg { width: 22px; height: 22px; }
+    .qa-teal { background: #0F6E56; }
+    .qa-purple { background: #534AB7; }
+    .qa-green { background: #3B6D11; }
+    @media(max-width:767px){
+      body > header > div > div:last-child { display: none !important; }
+      main { padding-bottom: calc(6.5rem + env(safe-area-inset-bottom,0px)) !important; }
+      #toast-container { bottom: calc(5.5rem + env(safe-area-inset-bottom,0px)) !important; }
+    }
+    #assistant-modal { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(0,0,0,.5); }
+    #assistant-modal.hidden { display: none; }
+    .as-sheet { background: #fff; color: #1B1F1D; width: 100%; max-width: 520px; max-height: 88vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .as-head { display: flex; justify-content: space-between; align-items: center; }
+    .as-head h3 { font-size: 17px; font-weight: 700; margin: 0; }
+    .as-head button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: #3A423D; font-weight: 600; }
+    .as-hint { font-size: 13px; color: #5A625D; margin: 0; }
+    #as-text { width: 100%; border: 1px solid #C9D1CB; border-radius: 12px; padding: 10px; font-size: 15px; background: #F4F6F3; color: #1B1F1D; }
+    .as-actions { display: flex; gap: 8px; }
+    .as-actions button { flex: 1; min-height: 48px; border: 0; border-radius: 12px; color: #fff; font-weight: 600; font-size: 15px; }
+    .as-actions .as-ghost { background: #E9EEEA; color: #1B1F1D; }
+    #as-mic.on { background: #C62828; }
+    .as-row { border: 1px solid #DDE3DE; border-radius: 12px; padding: 10px 12px; font-size: 14px; display: flex; flex-direction: column; gap: 4px; }
+    .as-row.bad { background: #FFF0CC; border-color: #EBC878; color: #7A4300; }
+    .as-row b { font-weight: 700; }
+    .as-row select { border: 1px solid #C9D1CB; border-radius: 8px; padding: 6px; background: #fff; color: #1B1F1D; }
   </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-neon selection:text-black">
@@ -122,6 +185,11 @@
             <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
           </svg>
           <span>Escanear</span>
+        </button>
+
+        <button onclick="openAssistant()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-1.5" title="Asistente de voz">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-14 0m7 7v3m-4 0h8M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/></svg>
+          <span class="hidden sm:inline">Asistente</span>
         </button>
 
         <button onclick="openWhatsAppAlerts()" class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-gray-700 text-gray-100 font-semibold text-xs sm:text-sm border border-gray-700 flex items-center gap-1.5 transition active:scale-95" title="Enviar alertas por WhatsApp">
@@ -621,19 +689,44 @@
   </main>
 
   <div id="quick-actions">
-    <button onclick="quickOpenCamera()" class="flex-1 fab-btn rounded-2xl bg-neon text-black font-extrabold text-sm shadow-2xl shadow-neon/30 flex items-center justify-center gap-2">
+    <button onclick="quickOpenCamera()" class="qa-teal">
       <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
         <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
         <path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
       </svg>
-      Escanear
+      <span>Escanear</span>
     </button>
-    <button onclick="openWhatsAppAlerts()" class="flex-1 fab-btn rounded-2xl bg-bgElevated border border-neon/40 text-neon font-extrabold text-sm shadow-2xl flex items-center justify-center gap-2">
+    <button onclick="openAssistant()" class="qa-purple">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M19 11a7 7 0 01-14 0m7 7v3m-4 0h8M12 3a3 3 0 00-3 3v5a3 3 0 006 0V6a3 3 0 00-3-3z"/>
+      </svg>
+      <span>Asistente</span>
+    </button>
+    <button onclick="openWhatsAppAlerts()" class="qa-green">
       <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
         <path d="M20.52 3.48A11.86 11.86 0 0012.05 0C5.5 0 .18 5.32.18 11.87c0 2.09.55 4.13 1.6 5.93L0 24l6.37-1.67a11.86 11.86 0 005.68 1.45h.01c6.55 0 11.87-5.32 11.87-11.87 0-3.17-1.24-6.15-3.41-8.43z"/>
       </svg>
-      WhatsApp
+      <span>WhatsApp</span>
     </button>
+  </div>
+
+  <div id="assistant-modal" class="hidden" role="dialog" aria-modal="true" aria-label="Asistente de voz">
+    <div class="as-sheet">
+      <div class="as-head">
+        <h3>Asistente de voz</h3>
+        <button type="button" onclick="closeAssistant()" aria-label="Cerrar">Cerrar</button>
+      </div>
+      <p class="as-hint">Dictá, por ejemplo: interno 8513, vence 15 de enero, lote 123. Podés dictar varios seguidos.</p>
+      <textarea id="as-text" rows="3" placeholder="Lo que digas aparece acá. También podés escribirlo."></textarea>
+      <div class="as-actions">
+        <button type="button" id="as-mic" class="qa-purple" onclick="toggleAssistantMic()">Dictar</button>
+        <button type="button" class="as-ghost" onclick="assistantParse()">Entender</button>
+      </div>
+      <div id="as-rows"></div>
+      <div class="as-actions">
+        <button type="button" id="as-apply" class="qa-teal" onclick="assistantApply()">Cargar vencimientos</button>
+      </div>
+    </div>
   </div>
 
   <script>
@@ -2337,6 +2430,74 @@
       }
       setTimeout(() => maybeAutoSendCallMeBot(), 2500);
     });
+  </script>
+  <script>
+  (function(){
+    const MES={enero:1,febrero:2,marzo:3,abril:4,mayo:5,junio:6,julio:7,agosto:8,septiembre:9,setiembre:9,octubre:10,noviembre:11,diciembre:12};
+    const NUM={uno:1,una:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintiuna:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29,treinta:30};
+    const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+    const pad=n=>String(n).padStart(2,'0');
+    function mk(y,m,d){const t=new Date(y,m-1,d);return t.getFullYear()===y&&t.getMonth()===m-1&&t.getDate()===d?y+'-'+pad(m)+'-'+pad(d):'';}
+    function fut(d,m,y,today){if(y)return mk(y<100?2000+y:y,m,d);const cy=+today.slice(0,4);const a=mk(cy,m,d);return a&&a>=today?a:mk(cy+1,m,d);}
+    function dateOf(t,today){
+      const s=t.replace(/treinta y uno/g,'31').replace(/\b[a-z]+\b/g,w=>NUM[w]?String(NUM[w]):w);let m;
+      if(/\bpasado manana\b/.test(s))return getOffsetDateStr(2);
+      if(/\bmanana\b/.test(s))return getOffsetDateStr(1);
+      if(/\bhoy\b/.test(s))return getOffsetDateStr(0);
+      m=s.match(/\b(\d{1,2})\s*(?:de\s+)?(enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)(?:\s+(?:de|del)?\s*(\d{4}|\d{2})\b)?/);
+      if(m)return fut(+m[1],MES[m[2]],m[3]?+m[3]:0,today);
+      m=s.match(/\b(\d{1,2})[\/.\-](\d{1,2})(?:[\/.\-](\d{2,4}))?\b/);
+      if(m)return fut(+m[1],+m[2],m[3]?+m[3]:0,today);
+      return '';
+    }
+    function parseSeg(raw,items,today){
+      const t=norm(raw);let code='',m;
+      m=t.match(/\b(?:interno|codigo|cod)\s*(?:numero\s*)?((?:\d+\s*)+)/);
+      if(m){const k=m[1].trim().split(/\s+/);code=k[0];if(code.length<3){code='';for(const x of k){if(x.length===1)code+=x;else break;}}}
+      else{m=t.match(/\b(\d{3,6})\b/);if(m)code=m[1];}
+      m=t.match(/\blote\s*(?:numero\s*)?([a-z0-9][a-z0-9\-]*)/);const lote=m?m[1].toUpperCase():'';
+      const date=dateOf(t,today);let c=[];
+      if(code)c=items.filter(i=>String(i.code)===code);
+      else{const ws=t.split(/[^a-z0-9]+/).filter(w=>w.length>3&&!MES[w]&&!['vence','lote','interno','codigo','manana','numero'].includes(w));
+        let best=0;items.forEach(i=>{const n=norm(i.description);const s=ws.filter(w=>n.includes(w)).length;if(s>best){best=s;c=[i];}else if(s&&s===best)c.push(i);});}
+      c.sort((a,b)=>(a.expiryDate?1:0)-(b.expiryDate?1:0));
+      return {code,lote,date,cands:c,pick:c[0]?c[0].id:''};
+    }
+    function parseText(text,items,today){
+      const t=norm(text);const parts=t.split(/(?=\b(?:interno|codigo)\b)/).filter(p=>/\d|[a-z]{4}/.test(p)&&p.trim());
+      return (parts.length?parts:[t]).filter(p=>p.trim()).map(p=>parseSeg(p,items,today));
+    }
+    const $=id=>document.getElementById(id);let rows=[],rec=null,on=false;
+    const ready=r=>r.pick&&r.date;
+    function render(){
+      $('as-rows').innerHTML=rows.map((r,i)=>{
+        const it=stockItems.find(x=>x.id===r.pick);
+        if(!r.cands.length)return '<div class="as-row bad"><b>No encontré '+(r.code?'el interno '+escapeHtml(r.code):'ese artículo')+' entre los cargados.</b></div>';
+        const sel=r.cands.length>1?'<select onchange="assistantPick('+i+',this.value)">'+r.cands.map(c=>'<option value="'+c.id+'"'+(c.id===r.pick?' selected':'')+'>'+escapeHtml(c.description)+' · Lote '+escapeHtml(c.lotNumber||'-')+'</option>').join('')+'</select>':'';
+        return '<div class="as-row'+(r.date?'':' bad')+'"><b>'+escapeHtml(it?it.description:'')+'</b>'+sel+'<span>Vence: '+(r.date?formatDateAR(r.date):'falta la fecha')+(r.lote?' · Lote: '+escapeHtml(r.lote):'')+'</span></div>';
+      }).join('');
+      $('as-apply').style.display=rows.some(ready)?'':'none';
+    }
+    function setMic(){const b=$('as-mic');b.textContent=on?'Detener':'Dictar';b.classList.toggle('on',on);}
+    window.openAssistant=function(){$('assistant-modal').classList.remove('hidden');rows=[];render();};
+    window.closeAssistant=function(){if(rec&&on)rec.stop();$('assistant-modal').classList.add('hidden');};
+    window.assistantParse=function(){rows=$('as-text').value.trim()?parseText($('as-text').value,stockItems,getOffsetDateStr(0)):[];render();if(!rows.length)showToast('Dictá o escribí primero el vencimiento.','warning');};
+    window.assistantPick=function(i,id){rows[i].pick=id;};
+    window.assistantApply=function(){
+      let n=0;rows.filter(ready).forEach(r=>{const it=stockItems.find(x=>x.id===r.pick);if(it){it.expiryDate=r.date;if(r.lote)it.lotNumber=r.lote;n++;}});
+      if(!n)return;saveState();renderDashboard();rows=[];$('as-text').value='';render();showToast(n+(n>1?' vencimientos cargados.':' vencimiento cargado.'),'success');
+    };
+    window.toggleAssistantMic=function(){
+      if(on){rec.stop();return;}
+      const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+      if(!SR){showToast('Este navegador no tiene dictado. Escribí el texto o usá el micrófono del teclado.','warning');$('as-text').focus();return;}
+      const base=$('as-text').value.trim();rec=new SR();rec.lang='es-AR';rec.interimResults=true;rec.continuous=true;
+      rec.onresult=e=>{let s='';for(let i=0;i<e.results.length;i++)s+=e.results[i][0].transcript+' ';$('as-text').value=(base+' '+s).trim();};
+      rec.onerror=e=>showToast('No se pudo usar el micrófono ('+(e.error||'error')+'). Revisá el permiso o escribí el texto.','warning');
+      rec.onend=()=>{on=false;setMic();window.assistantParse();};
+      rec.start();on=true;setMic();
+    };
+  })();
   </script>
   <script>
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
